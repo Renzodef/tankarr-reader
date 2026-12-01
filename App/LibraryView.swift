@@ -23,10 +23,13 @@ struct LibraryView: View {
     private var statusFilter: SeriesStatusFilter { SeriesStatusFilter(rawValue: statusFilterValue) ?? .all }
     private var statusOptions: [SeriesStatusFilter] { SeriesStatusFilter.available(in: model.visibleLibrary, selected: statusFilter) }
     private var showsStatusFilter: Bool { SeriesStatusFilter.isUseful(for: model.visibleLibrary, selected: statusFilter) }
+    @AppStorage("libraryLanguageFilter") private var languageFilter = ""
+    private var languageOptions: [LibraryLanguageOption] { LibraryLanguage.available(in: model.visibleLibrary, selected: languageFilter) }
+    private var showsLanguageFilter: Bool { LibraryLanguage.isUseful(for: model.visibleLibrary, selected: languageFilter) }
     private var filtered: [LibrarySeries] {
         if showFollowed && model.offlineMode { return [] }
         let rows = showFollowed ? model.visibleLibrary.filter { model.followedSeries.contains($0.id) } : model.visibleLibrary
-        return rows.filter { $0.matchesLibrarySearch(search) && statusFilter.matches($0) }
+        return rows.filter { $0.matchesLibrarySearch(search) && statusFilter.matches($0) && LibraryLanguage.matches(languageFilter, $0) }
     }
     var body: some View {
         let filtered = self.filtered
@@ -52,6 +55,11 @@ struct LibraryView: View {
                                 description: Text(L10n.text("Scegli un altro stato o mostra tutte le serie.")))
                             Button(L10n.text("Mostra tutte")) { statusFilterValue = SeriesStatusFilter.all.rawValue }
                                 .buttonStyle(.bordered).accessibilityIdentifier("status-filter-reset")
+                        } else if !languageFilter.isEmpty && search.isEmpty {
+                            ContentUnavailableView(L10n.text("Nessuna serie in questa lingua"), systemImage: "globe",
+                                description: Text(L10n.text("Scegli un’altra lingua o mostra tutte le serie.")))
+                            Button(L10n.text("Mostra tutte")) { languageFilter = "" }
+                                .buttonStyle(.bordered).accessibilityIdentifier("language-filter-reset")
                         } else if showFollowed && search.isEmpty {
                             ContentUnavailableView(L10n.text("Nessuna serie seguita"), systemImage: "bell",
                                 description: Text(L10n.text("Apri una serie e tocca Segui per ricevere gli avvisi dei nuovi capitoli.")))
@@ -85,6 +93,22 @@ struct LibraryView: View {
                         }.accessibilityLabel(L10n.text("Stato della serie"))
                             .accessibilityValue(statusFilter.title)
                             .accessibilityIdentifier("status-filter")
+                    }
+                }
+                if model.canBrowse && showsLanguageFilter {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Picker(L10n.text("Lingua della serie"), selection: $languageFilter) {
+                                ForEach(languageOptions) { option in
+                                    Text(option.code.isEmpty ? option.title : "\(option.title) (\(option.count))").tag(option.code)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "globe")
+                                .padding(5).background(languageFilter.isEmpty ? .clear : Color.orange.opacity(0.2), in: Circle())
+                        }.accessibilityLabel(L10n.text("Lingua della serie"))
+                            .accessibilityValue(languageFilter.isEmpty ? L10n.text("Tutte le lingue") : LibraryLanguage.name(of: languageFilter))
+                            .accessibilityIdentifier("language-filter")
                     }
                 }
                 if model.followingWritable || model.isDemo || !model.followedSeries.isEmpty {

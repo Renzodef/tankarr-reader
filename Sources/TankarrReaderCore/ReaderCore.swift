@@ -226,6 +226,50 @@ public enum SeriesStatusFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// One entry of the library language menu: `code` is empty for "all languages".
+public struct LibraryLanguageOption: Identifiable, Hashable, Sendable {
+    public let code: String
+    public let count: Int
+    public var id: String { code }
+    public var title: String { code.isEmpty ? L10n.text("Tutte le lingue") : LibraryLanguage.name(of: code) }
+}
+
+/// Library filter by reading language, from the `language` the gateway sends for each series.
+/// A series without a language is only listed under "all languages".
+public enum LibraryLanguage {
+    /// Base language code of a series: lower case, region and script dropped ("en-US" is "en").
+    public static func code(of series: LibrarySeries) -> String {
+        let base = series.language.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init)
+        return (base ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Name of a language in the interface language, with a capital initial ("Inglese", "English").
+    public static func name(of code: String) -> String {
+        guard let name = L10n.locale.localizedString(forLanguageCode: code), !name.isEmpty else { return code.uppercased() }
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    public static func matches(_ selected: String, _ series: LibrarySeries) -> Bool {
+        selected.isEmpty || code(of: series) == selected
+    }
+
+    /// "All languages" first, then the languages present, most series first (ties by code). The current
+    /// choice stays listed so the picker never points at nothing.
+    public static func available(in series: [LibrarySeries], selected: String = "") -> [LibraryLanguageOption] {
+        var counts: [String: Int] = [:]
+        for item in series { let code = code(of: item); if !code.isEmpty { counts[code, default: 0] += 1 } }
+        if !selected.isEmpty && counts[selected] == nil { counts[selected] = 0 }
+        let rows = counts.map { LibraryLanguageOption(code: $0.key, count: $0.value) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.code < $1.code }
+        return [LibraryLanguageOption(code: "", count: series.count)] + rows
+    }
+
+    /// The filter is useless until the library holds at least two languages.
+    public static func isUseful(for series: [LibrarySeries], selected: String = "") -> Bool {
+        !selected.isEmpty || Set(series.map(code(of:)).filter { !$0.isEmpty }).count > 1
+    }
+}
+
 public struct CatalogueLinksResponse: Decodable {
     public let items: [CatalogueLink]
 }

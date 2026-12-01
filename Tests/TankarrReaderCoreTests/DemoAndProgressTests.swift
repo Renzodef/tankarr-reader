@@ -140,4 +140,44 @@ final class DemoAndProgressTests: XCTestCase {
         XCTAssertEqual(SeriesStatusFilter.available(in: single, selected: .hiatus), [.all, .completed, .hiatus])
         XCTAssertFalse(SeriesStatusFilter.isUseful(for: []))
     }
+
+    func testLanguageFilterMatchesBaseLanguageAndKeepsUnlabelledSeriesUnderAll() {
+        func row(_ id: String, _ language: String) -> LibrarySeries {
+            LibrarySeries(id: id, title: id, description: "", authors: [], language: language, booksCount: 1, coverPath: "")
+        }
+        let rows = [row("a", "en"), row("b", "EN-US"), row("c", "it"), row("d", "ja_JP"), row("e", "")]
+        XCTAssertEqual(rows.map(LibraryLanguage.code(of:)), ["en", "en", "it", "ja", ""])
+        XCTAssertEqual(rows.filter { LibraryLanguage.matches("en", $0) }.map(\.id), ["a", "b"])
+        XCTAssertEqual(rows.filter { LibraryLanguage.matches("", $0) }.count, 5, "No choice shows every series")
+        XCTAssertEqual(rows.filter { LibraryLanguage.matches("it", $0) }.map(\.id), ["c"])
+        let options = LibraryLanguage.available(in: rows)
+        XCTAssertEqual(options.map(\.code), ["", "en", "it", "ja"], "All first, then most series first, ties by code")
+        XCTAssertEqual(options.map(\.count), [5, 2, 1, 1])
+        XCTAssertTrue(LibraryLanguage.isUseful(for: rows))
+    }
+
+    func testLanguageMenuIsHiddenForOneLanguageButKeepsASavedChoice() {
+        func row(_ id: String, _ language: String) -> LibrarySeries {
+            LibrarySeries(id: id, title: id, description: "", authors: [], language: language, booksCount: 1, coverPath: "")
+        }
+        let single = [row("a", "en"), row("b", "en"), row("c", "")]
+        XCTAssertFalse(LibraryLanguage.isUseful(for: single), "One language only: hide the filter")
+        XCTAssertTrue(LibraryLanguage.isUseful(for: single, selected: "it"), "A saved choice must stay reachable")
+        XCTAssertEqual(LibraryLanguage.available(in: single, selected: "it").map(\.code), ["", "en", "it"])
+        XCTAssertFalse(LibraryLanguage.isUseful(for: []))
+    }
+
+    func testLanguageNamesFollowTheInterfaceLanguage() {
+        let saved = L10n.language
+        defer { L10n.language = saved }
+        L10n.language = .english
+        XCTAssertEqual(LibraryLanguage.name(of: "it"), "Italian")
+        XCTAssertEqual(LibraryLanguage.name(of: "ja"), "Japanese")
+        L10n.language = .italian
+        XCTAssertEqual(LibraryLanguage.name(of: "en"), "Inglese")
+        XCTAssertEqual(LibraryLanguage.name(of: "zz-unknown-code").isEmpty, false)
+        XCTAssertEqual(LibraryLanguageOption(code: "", count: 3).title, "Tutte le lingue")
+        L10n.language = .english
+        XCTAssertEqual(LibraryLanguageOption(code: "", count: 3).title, "All languages")
+    }
 }
