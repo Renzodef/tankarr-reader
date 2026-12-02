@@ -88,6 +88,8 @@ final class AppModel: ObservableObject {
     @Published var library: [LibrarySeries] = []
     @Published var busy = false
     @Published var refreshing = false
+    @Published private var restoringOnlineLibrary = false
+    var isLibrarySyncing: Bool { restoringOnlineLibrary || busy || refreshing }
     @Published private(set) var coverRevision = UUID()
     @Published private(set) var imageSession = UUID()
     @Published var refreshNotice: String?
@@ -273,19 +275,23 @@ final class AppModel: ObservableObject {
             #endif
             return
         }
+        let resumeOffline = UserDefaults.standard.bool(forKey: "offlineReading")
+        let password = PasswordStore.read()
+        restoringOnlineLibrary = password != nil && !resumeOffline
+        defer { restoringOnlineLibrary = false }
         await downloads.activate(offlineAccount(profile))
         await restoreCachedBookmarks()
         restoreFollows()
-        if let account = downloads.account, PasswordStore.read() != nil,
+        if let account = downloads.account, password != nil,
            let snapshot = await recalled([LibrarySeries].self, key: "library", account: account), !snapshot.isEmpty {
             publishLibrary(snapshot)
         } else if !downloads.items.isEmpty {
             offlineMode = true; publishLibrary(downloadedSeries)
         }
-        if UserDefaults.standard.bool(forKey: "offlineReading"), downloads.account != nil {
+        if resumeOffline, downloads.account != nil {
             await useOffline(); return
         }
-        if let password = PasswordStore.read() {
+        if let password {
             // Upgrade the existing keychain item's accessibility on an unlocked
             // foreground launch, so page batches can continue with a locked screen.
             try? PasswordStore.save(password)
@@ -315,7 +321,7 @@ final class AppModel: ObservableObject {
         do {
             let (client, status) = try await ReaderAPI.connect(profile: newProfile, password: password)
             let storageGeneration = await localStorage.generation()
-            let result: LibraryResponse = try await client.get("/v1/library")
+            let result: LibraryResponse = try await client.get("/v1/library", reload: true)
             try Task.checkCancellation()
             try PasswordStore.save(password)
             var accepted = newProfile; accepted.instanceID = status.instanceId
@@ -371,6 +377,11 @@ final class AppModel: ObservableObject {
             return false
         }
     }
+    func refreshFromControls() async {
+        if offlineMode { await reconnect() }
+        else { await refresh() }
+    }
+
     func refresh(force: Bool = true) async {
         guard !busy, !refreshing, !switchingOffline, storageRefreshProgress == nil, !Task.isCancelled else { return }
         // Pull-to-refresh while offline must not silently reconnect.

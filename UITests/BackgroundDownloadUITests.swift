@@ -15,6 +15,7 @@ private final class BackgroundReaderServer: @unchecked Sendable {
     private var savedBookmark: [String: Any]?
     private var rejectWrites = false
     private var rejectConnections = false
+    private var libraryDelaySeconds: Double = 0
     let pages = 8
     private(set) var port: UInt16 = 0
     private let png: Data
@@ -46,6 +47,10 @@ private final class BackgroundReaderServer: @unchecked Sendable {
     var requests: [(String, Date)] { lock.lock(); defer { lock.unlock() }; return received }
     var delivered: [String] { lock.lock(); defer { lock.unlock() }; return sent }
     var libraryReloads: Int { lock.lock(); defer { lock.unlock() }; return reloadPaths.filter { $0 == "/v1/library" }.count }
+    var libraryDelay: Double {
+        get { lock.lock(); defer { lock.unlock() }; return libraryDelaySeconds }
+        set { lock.lock(); defer { lock.unlock() }; libraryDelaySeconds = newValue }
+    }
     var bookmarkPage: Int? { lock.lock(); defer { lock.unlock() }; return savedBookmark?["page_index"] as? Int }
     var failBookmarkWrites: Bool {
         get { lock.lock(); defer { lock.unlock() }; return rejectWrites }
@@ -80,7 +85,8 @@ private final class BackgroundReaderServer: @unchecked Sendable {
                 let payload = buffer.subdata(in: separator.upperBound..<(separator.upperBound + length))
                 let (status, body) = self.response(method, path: path, payload: payload)
                 let isPage = path.contains("/pages/")
-                self.queue.asyncAfter(deadline: .now() + (isPage ? self.delay : 0)) {
+                let delay = isPage ? self.delay : (path == "/v1/library" ? self.libraryDelay : 0)
+                self.queue.asyncAfter(deadline: .now() + delay) {
                     let header = "HTTP/1.1 \(status)\r\nContent-Type: \(isPage || path.hasSuffix("/cover") ? "image/png" : "application/json")\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
                     connection.send(content: Data(header.utf8) + body, completion: .contentProcessed { error in
                         if error == nil, isPage { self.lock.lock(); self.sent.append(path); self.lock.unlock() }
@@ -153,6 +159,13 @@ final class BackgroundDownloadUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Background download fixture"].firstMatch.waitForExistence(timeout: 15))
     }
     override func tearDownWithError() throws { app?.terminate(); server?.stop() }
+    private func tapLibraryAction(_ identifier: String) {
+        app.buttons["library-actions"].tap()
+        let action = app.buttons[identifier]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        action.tap()
+    }
+
     private func queueBooks() {
         app.staticTexts["Background download fixture"].firstMatch.tap()
         app.buttons["series-downloads"].tap()
@@ -196,13 +209,14 @@ final class BackgroundDownloadUITests: XCTestCase {
 
     func testPullAndSettingsRefreshKeepTheSessionAndExposeSafeConfigurationExport() {
         let handshakes = server.requests.filter { $0.0 == "/v1/status" }.count
+        let initialReloads = server.libraryReloads
         let library = app.scrollViews.firstMatch
         library.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 0.1,
             thenDragTo: library.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
-        waitUntil({ self.server.libraryReloads >= 1 }, seconds: 15)
+        waitUntil({ self.server.libraryReloads > initialReloads }, seconds: 15)
         XCTAssertFalse(app.staticTexts["Connection failed"].exists)
         XCTAssertTrue(app.staticTexts["Background download fixture"].exists)
-        app.buttons["connection-settings"].tap()
+        tapLibraryAction("connection-settings")
         let refresh = app.buttons["refresh-tankarr"]
         let form = app.collectionViews.firstMatch
         for _ in 0..<5 {
@@ -226,6 +240,26 @@ final class BackgroundDownloadUITests: XCTestCase {
         for _ in 0..<3 { if export.isHittable { break }; form.swipeUp(velocity: .slow) }
         XCTAssertTrue(export.isHittable)
         XCTAssertFalse(app.staticTexts["Connection failed"].exists)
+    }
+
+    func testLibrarySyncRevalidatesOnLaunchAndShowsProgressUntilItFinishes() {
+        let previousReloads = server.libraryReloads
+        app.terminate()
+        server.libraryDelay = 4
+        app.launchArguments = ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT", "-app.language.v2", "english"]
+        app.launch()
+
+        let progress = app.descendants(matching: .any).matching(identifier: "library-sync-progress").firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        waitUntil({ self.server.libraryReloads > previousReloads }, seconds: 5)
+        waitUntil({ !progress.exists }, seconds: 15)
+        XCTAssertTrue(app.staticTexts["Background download fixture"].exists)
+        let refresh = app.buttons["library-refresh"]
+        XCTAssertTrue(refresh.isHittable)
+        let reloads = server.libraryReloads
+        refresh.tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        waitUntil({ self.server.libraryReloads > reloads && !progress.exists }, seconds: 15)
     }
 
     func testChapterBoundariesAndSeriesBookmarkRespectOfflineAvailability() {
@@ -252,7 +286,7 @@ final class BackgroundDownloadUITests: XCTestCase {
 
         app.buttons["download-bg-book-1"].tap()
         XCTAssertTrue(app.buttons["remove-download-bg-book-1"].waitForExistence(timeout: 45))
-        app.navigationBars.buttons.firstMatch.tap(); app.buttons["offline-mode"].tap()
+        app.navigationBars.buttons.firstMatch.tap(); tapLibraryAction("offline-mode")
         app.staticTexts["Background download fixture"].firstMatch.tap()
         let requests = server.requests.count
         app.buttons["series-resume-bookmark"].tap()
@@ -287,7 +321,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Read-only library"].waitForExistence(timeout: 20),
             "Requests: \(server.requests.map(\.0))")
         // Manual Offline remains selected even with working network and a new foreground.
-        app.buttons["offline-mode"].tap()
+        tapLibraryAction("offline-mode")
         XCTAssertTrue(app.staticTexts["Offline reading"].waitForExistence(timeout: 10))
         backgroundReader()
         app.activate()
@@ -400,7 +434,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT", "-app.language.v2", "english"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Offline reading"].firstMatch.waitForExistence(timeout: 15))
-        app.buttons["Bookmarks"].tap()
+        tapLibraryAction("Bookmarks")
         XCTAssertTrue(app.buttons["bookmark-background-series"].waitForExistence(timeout: 10))
         app.buttons["bookmark-background-series"].tap()
         XCTAssertTrue(app.staticTexts["Segnalibro a pagina 2"].waitForExistence(timeout: 10))
@@ -408,9 +442,9 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.buttons["Close book"].tap(); app.buttons["Close"].tap()
 
         server.failBookmarkWrites = true
-        app.buttons["offline-mode"].tap()
-        waitUntil({ self.app.buttons["offline-mode"].value as? String == "Off" }, seconds: 15)
-        app.buttons["Bookmarks"].tap()
+        tapLibraryAction("offline-mode")
+        waitUntil({ !self.app.buttons["return-online"].exists }, seconds: 15)
+        tapLibraryAction("Bookmarks")
         XCTAssertTrue(app.buttons["Refresh bookmarks"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["bookmark-background-series"].exists)
         XCTAssertNil(server.bookmarkPage, "A failed request must keep the local edit for retry")
@@ -418,22 +452,21 @@ final class BackgroundDownloadUITests: XCTestCase {
         // Reopening online must retry without asking the reader to save again.
         app.terminate(); app.launch()
         waitUntil({ self.server.bookmarkPage == 1 }, seconds: 15)
-        XCTAssertTrue(app.buttons["Bookmarks"].waitForExistence(timeout: 15))
-        app.buttons["Bookmarks"].tap()
+        tapLibraryAction("Bookmarks")
         waitUntil({ !self.app.otherElements["bookmark-sync-pending"].exists && !self.app.staticTexts["bookmark-sync-pending"].exists }, seconds: 10)
         app.buttons["Close"].tap()
 
-        app.buttons["offline-mode"].tap()
-        waitUntil({ self.app.buttons["offline-mode"].value as? String == "On" }, seconds: 10)
-        app.buttons["Bookmarks"].tap(); app.buttons["bookmark-background-series"].tap()
+        tapLibraryAction("offline-mode")
+        waitUntil({ self.app.buttons["return-online"].exists }, seconds: 10)
+        tapLibraryAction("Bookmarks"); app.buttons["bookmark-background-series"].tap()
         waitUntil({ self.app.buttons["Bookmark"].isEnabled }, seconds: 10)
         app.buttons["Bookmark"].tap(); app.buttons["Remove bookmark"].tap()
         waitUntil({ !self.app.staticTexts["Segnalibro a pagina 2"].exists }, seconds: 10)
         XCTAssertEqual(server.bookmarkPage, 1)
         app.buttons["Close book"].tap(); app.buttons["Close"].tap()
-        app.buttons["offline-mode"].tap()
+        tapLibraryAction("offline-mode")
         waitUntil({ self.server.bookmarkPage == nil }, seconds: 15)
-        app.buttons["Bookmarks"].tap()
+        tapLibraryAction("Bookmarks")
         XCTAssertTrue(app.staticTexts["No bookmarks"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["bookmark-background-series"].exists)
     }

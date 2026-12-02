@@ -39,7 +39,9 @@ struct LibraryView: View {
                     ContentUnavailableView(L10n.text("Connessione non riuscita"), systemImage: "wifi.exclamationmark", description: Text(error))
                     Button(L10n.text("Riprova")) { Task { await model.reconnect() } }.buttonStyle(.bordered)
                 }
-                if model.busy && model.library.isEmpty { ProgressView(L10n.text("Apro la libreria…")).padding(48) }
+                if model.isLibrarySyncing && model.library.isEmpty {
+                    Text(L10n.text("Apro la libreria…")).foregroundStyle(.secondary).padding(48)
+                }
                 else if !model.canBrowse {
                     ContentUnavailableView(L10n.text("La tua libreria, con te"), systemImage: "books.vertical", description: Text(L10n.text("Collega il lettore al tuo server Tankarr.")))
                     Button(L10n.text("Configura connessione")) { model.showConnection = true }.buttonStyle(.borderedProminent)
@@ -81,71 +83,20 @@ struct LibraryView: View {
                 }
             }
             .toolbar {
-                if model.canBrowse && showsStatusFilter {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Picker(L10n.text("Stato della serie"), selection: $statusFilterValue) {
-                                ForEach(statusOptions) { option in Text(option.title).tag(option.rawValue) }
-                            }
-                        } label: {
-                            Image(systemName: statusFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                                .padding(5).background(statusFilter == .all ? .clear : Color.orange.opacity(0.2), in: Circle())
-                        }.accessibilityLabel(L10n.text("Stato della serie"))
-                            .accessibilityValue(statusFilter.title)
-                            .accessibilityIdentifier("status-filter")
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if model.isLibrarySyncing {
+                        ProgressView()
+                            .accessibilityLabel(L10n.text("Sincronizzazione con Tankarr…"))
+                            .accessibilityIdentifier("library-sync-progress")
+                    } else if model.canBrowse {
+                        Button { Task { await model.refreshFromControls() } } label: {
+                            Label(L10n.text("Aggiorna Tankarr"), systemImage: "arrow.clockwise")
+                        }.accessibilityIdentifier("library-refresh")
                     }
-                }
-                if model.canBrowse && showsLanguageFilter {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Picker(L10n.text("Lingua della serie"), selection: $languageFilter) {
-                                ForEach(languageOptions) { option in
-                                    Text(option.code.isEmpty ? option.title : "\(option.title) (\(option.count))").tag(option.code)
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "globe")
-                                .padding(5).background(languageFilter.isEmpty ? .clear : Color.orange.opacity(0.2), in: Circle())
-                        }.accessibilityLabel(L10n.text("Lingua della serie"))
-                            .accessibilityValue(languageFilter.isEmpty ? L10n.text("Tutte le lingue") : LibraryLanguage.name(of: languageFilter))
-                            .accessibilityIdentifier("language-filter")
-                    }
-                }
-                if model.followingWritable || model.isDemo || !model.followedSeries.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showFollowed.toggle() } label: {
-                            Image(systemName: showFollowed ? "bell.fill" : "bell")
-                                .padding(5).background(showFollowed ? Color.orange.opacity(0.2) : .clear, in: Circle())
-                        }.accessibilityLabel(L10n.text("Serie seguite"))
-                            .accessibilityValue(L10n.text(showFollowed ? "Attiva" : "Disattiva"))
-                            .accessibilityIdentifier("followed-series-filter")
-                    }
-                }
-                if model.canBrowse {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            Task { if model.offlineMode { await model.reconnect() } else { await model.useOffline() } }
-                        } label: {
-                            Image(systemName: "wifi.slash")
-                                .padding(5).background(model.offlineMode ? Color.orange.opacity(0.2) : .clear, in: Circle())
-                        }.accessibilityLabel(L10n.text("Modalità offline"))
-                            .accessibilityValue(L10n.text(model.offlineMode ? "Attiva" : "Disattiva"))
-                            .accessibilityIdentifier("offline-mode")
-                            .disabled(model.busy)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showDownloads = true } label: { Image(systemName: "arrow.down.circle") }
-                        .accessibilityLabel(L10n.text("Download")).accessibilityIdentifier("downloads")
-                }
-                if model.canViewBookmarks {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showBookmarks = true } label: { Image(systemName: "bookmark") }.accessibilityLabel(L10n.text("Segnalibri"))
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.showConnection = true } label: { Image(systemName: "network") }.accessibilityLabel(L10n.text("Connessione"))
-                        .accessibilityIdentifier("connection-settings")
+                    Button { showDownloads = true } label: {
+                        Label(L10n.text("Download"), systemImage: "arrow.down.circle")
+                    }.accessibilityIdentifier("downloads")
+                    libraryActions
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -189,6 +140,56 @@ struct LibraryView: View {
                 .environmentObject(model.downloads)
         }
     }
+    private var libraryActions: some View {
+        Menu {
+            if model.canBrowse && showsStatusFilter {
+                Menu {
+                    Picker(L10n.text("Stato della serie"), selection: $statusFilterValue) {
+                        ForEach(statusOptions) { option in Text(option.title).tag(option.rawValue) }
+                    }
+                } label: {
+                    Label(L10n.text("Stato della serie"), systemImage: "line.3.horizontal.decrease.circle")
+                }.accessibilityValue(statusFilter.title).accessibilityIdentifier("status-filter")
+            }
+            if model.canBrowse && showsLanguageFilter {
+                Menu {
+                    Picker(L10n.text("Lingua della serie"), selection: $languageFilter) {
+                        ForEach(languageOptions) { option in
+                            Text(option.code.isEmpty ? option.title : "\(option.title) (\(option.count))").tag(option.code)
+                        }
+                    }
+                } label: {
+                    Label(L10n.text("Lingua della serie"), systemImage: "globe")
+                }.accessibilityValue(languageFilter.isEmpty ? L10n.text("Tutte le lingue") : LibraryLanguage.name(of: languageFilter))
+                    .accessibilityIdentifier("language-filter")
+            }
+            if model.followingWritable || model.isDemo || !model.followedSeries.isEmpty {
+                Button { showFollowed.toggle() } label: {
+                    Label(L10n.text("Serie seguite"), systemImage: showFollowed ? "checkmark" : "bell")
+                }.accessibilityValue(L10n.text(showFollowed ? "Attiva" : "Disattiva"))
+                    .accessibilityIdentifier("followed-series-filter")
+            }
+            if model.canBrowse {
+                Button {
+                    Task { if model.offlineMode { await model.reconnect() } else { await model.useOffline() } }
+                } label: {
+                    Label(L10n.text(model.offlineMode ? "Torna online" : "Modalità offline"),
+                          systemImage: model.offlineMode ? "wifi" : "wifi.slash")
+                }.disabled(model.busy).accessibilityIdentifier("offline-mode")
+            }
+            if model.canViewBookmarks {
+                Button { showBookmarks = true } label: {
+                    Label(L10n.text("Segnalibri"), systemImage: "bookmark")
+                }
+            }
+            Button { model.showConnection = true } label: {
+                Label(L10n.text("Connessione"), systemImage: "network")
+            }.accessibilityIdentifier("connection-settings")
+        } label: {
+            Label(L10n.text("Opzioni libreria"), systemImage: "ellipsis.circle")
+        }.accessibilityIdentifier("library-actions")
+    }
+
     private func openPendingSeries() {
         guard let id = pendingSeries else { return }; pendingSeries = nil
         if let series = model.series(id) { path = [.series(series)] }
@@ -719,16 +720,13 @@ struct ConnectionView: View {
                     }.disabled(model.busy)
                     if model.canBrowse {
                         Button {
-                            Task {
-                                if model.offlineMode { await model.reconnect() }
-                                else { await model.refresh() }
-                            }
+                            Task { await model.refreshFromControls() }
                         } label: {
                             HStack {
                                 Label(L10n.text("Aggiorna Tankarr"), systemImage: "arrow.clockwise")
                                 Spacer(); if model.refreshing { ProgressView() }
                             }
-                        }.disabled(model.busy || model.refreshing)
+                        }.disabled(model.isLibrarySyncing)
                             .accessibilityIdentifier("refresh-tankarr")
                         if let notice = model.refreshNotice {
                             Text(notice).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("refresh-result")

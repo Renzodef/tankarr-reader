@@ -46,6 +46,13 @@ final class ReaderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1 / 3"].waitForExistence(timeout: 5))
     }
 
+    private func tapLibraryAction(_ identifier: String) {
+        app.buttons["library-actions"].tap()
+        let action = app.buttons[identifier]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        action.tap()
+    }
+
     private func tapOption(_ identifier: String) {
         let option = app.buttons[identifier]
         XCTAssertTrue(option.waitForExistence(timeout: 5))
@@ -116,6 +123,17 @@ final class ReaderUITests: XCTestCase {
         return inline.exists ? inline : app.searchFields.firstMatch
     }
 
+    func testLibraryActionsCanOpenConnectionWithoutToolbarOverflow() {
+        let actions = app.buttons["library-actions"]
+        XCTAssertTrue(actions.isHittable)
+        XCTAssertTrue(app.buttons["library-refresh"].isHittable)
+        actions.tap()
+        let connection = app.buttons["connection-settings"]
+        XCTAssertTrue(connection.waitForExistence(timeout: 5))
+        connection.tap()
+        XCTAssertTrue(app.buttons["refresh-tankarr"].waitForExistence(timeout: 5))
+    }
+
     func testFindAuthorAndBrowseTheirSeries() {
         let search = librarySearchField
         search.tap()
@@ -144,9 +162,7 @@ final class ReaderUITests: XCTestCase {
         button.tap()
         XCTAssertEqual(button.value as? String, "On")
         app.terminate(); app.launch()
-        let filter = app.buttons["followed-series-filter"]
-        XCTAssertTrue(filter.waitForExistence(timeout: 10))
-        filter.tap()
+        tapLibraryAction("followed-series-filter")
         XCTAssertTrue(app.staticTexts["Segnali dal faro"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Atlante delle nuvole"].firstMatch.exists)
         app.staticTexts["Segnali dal faro"].firstMatch.tap()
@@ -265,16 +281,16 @@ final class ReaderUITests: XCTestCase {
         app.buttons["confirm-download-range"].tap()
         XCTAssertTrue(app.buttons["remove-download-\(id)"].waitForExistence(timeout: 30))
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["offline-mode"].tap()
+        tapLibraryAction("offline-mode")
         XCTAssertTrue(app.staticTexts["Offline reading"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Segnali dal faro"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Il giardino sospeso"].exists)
         XCTAssertFalse(app.staticTexts["Atlante delle nuvole"].exists)
-        app.buttons["followed-series-filter"].tap()
+        tapLibraryAction("followed-series-filter")
         XCTAssertTrue(app.staticTexts["Followed series are unavailable offline"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Segnali dal faro"].exists, "Offline follow list is empty even for a downloaded series")
-        app.buttons["followed-series-filter"].tap()
-        app.buttons["Bookmarks"].tap()
+        tapLibraryAction("followed-series-filter")
+        tapLibraryAction("Bookmarks")
         XCTAssertTrue(app.buttons["bookmark-demo-lighthouse"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["bookmark-demo-garden"].exists)
         capture("offline-library-bookmarks")
@@ -288,7 +304,7 @@ final class ReaderUITests: XCTestCase {
         XCTAssertFalse(app.buttons["remove-download-\(id)"].waitForExistence(timeout: 3))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No downloads"].waitForExistence(timeout: 10))
-        app.buttons["offline-mode"].tap()
+        tapLibraryAction("offline-mode")
         XCTAssertTrue(app.staticTexts["Il giardino sospeso"].firstMatch.waitForExistence(timeout: 10))
         app.staticTexts["Segnali dal faro"].firstMatch.tap()
         app.buttons["series-downloads"].tap()
@@ -354,7 +370,7 @@ final class ReaderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["3 / 3"].waitForExistence(timeout: 5))
         app.buttons["Close book"].tap()
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Bookmarks"].tap()
+        tapLibraryAction("Bookmarks")
         let saved = app.buttons["bookmark-demo-lighthouse"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         saved.tap()
@@ -477,7 +493,7 @@ final class ReaderUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["Libreria in sola lettura"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Segnali dal faro"].exists, "Books keep their content language")
-        app.buttons["connection-settings"].tap()
+        tapLibraryAction("connection-settings")
         app.buttons["app-language"].tap()
         app.buttons["app-language-english"].tap()
         XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 5))
@@ -489,7 +505,7 @@ final class ReaderUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["Read-only library"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["On-device demo"].exists, "Switching language preserves the connection")
-        app.buttons["connection-settings"].tap()
+        tapLibraryAction("connection-settings")
         app.buttons["app-language"].tap()
         app.buttons["app-language-italian"].tap()
         XCTAssertTrue(app.navigationBars["Connessione"].waitForExistence(timeout: 5))

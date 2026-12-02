@@ -80,6 +80,8 @@ public enum L10n {
         "Serie seguite non disponibili offline": "Followed series are unavailable offline",
         "Torna online per vedere le serie seguite e gestire le notifiche.": "Go online to see followed series and manage notifications.",
         "Aggiorna Tankarr": "Refresh Tankarr",
+        "Sincronizzazione con Tankarr…": "Syncing with Tankarr…",
+        "Opzioni libreria": "Library options",
         "Tankarr aggiornato": "Tankarr refreshed",
         "Esporta configurazione…": "Export configuration…",
         "Impossibile ripristinare tutte le serie seguite. Reimporta la configurazione per riprovare.": "Unable to restore all followed series. Import the configuration again to retry.",
