@@ -8,7 +8,9 @@ import UserNotifications
 @MainActor
 final class ReaderPush: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = ReaderPush()
-    @Published var denied = false
+    @Published private(set) var permission: UNAuthorizationStatus?
+    @Published private(set) var quiet = false
+    @Published private(set) var registered = false
     @Published var notice: String?
     private(set) var token: String?
     private var lastRegistration: String?
@@ -26,30 +28,40 @@ final class ReaderPush: NSObject, ObservableObject, UNUserNotificationCenterDele
     func installDelegate() { UNUserNotificationCenter.current().delegate = self }
     func receiveToken(_ value: Data) async {
         let incoming = value.map { String(format: "%02x", $0) }.joined()
-        if token != incoming { token = incoming; lastRegistration = nil }
+        if token != incoming { token = incoming; lastRegistration = nil; registered = false }
         await synchronize()
     }
     func requestPermission() async {
         guard !AppModel.shared.isDemo, AppModel.shared.pushNotificationsAvailable else { return }
         do {
-            let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
-            denied = !granted
-            if granted { await synchronize() }
+            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await synchronize()
         } catch { notice = L10n.text("Impossibile attivare le notifiche. Riprova dalle impostazioni.") }
     }
     func synchronize() async {
         let model = AppModel.shared
         guard !model.isDemo, !model.offlineMode, model.pushNotificationsAvailable, let api = model.api else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        denied = settings.authorizationStatus == .denied
+        guard api === model.api, !model.isDemo, !model.offlineMode else { return }
+        permission = settings.authorizationStatus
+        quiet = settings.authorizationStatus == .provisional || settings.alertSetting == .disabled
         guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else {
-            if denied { try? await api.unregisterPush(device: deviceID); lastRegistration = nil }
+            registered = false
+            lastRegistration = nil
+            if permission == .denied {
+                notice = nil
+                try? await api.unregisterPush(device: deviceID)
+            }
             return
         }
         guard let token else { UIApplication.shared.registerForRemoteNotifications(); return }
         let language = model.appLanguage.code()
         let stamp = [model.profile.instanceID ?? "", model.profile.username, token, language].joined(separator: "\n")
-        guard stamp != lastRegistration else { return }
+        if stamp == lastRegistration {
+            registered = true
+            notice = nil
+            return
+        }
         do {
             try await api.registerPush(device: deviceID, token: token, environment: environment, language: language)
             guard api === model.api else { return }
@@ -58,13 +70,19 @@ final class ReaderPush: NSObject, ObservableObject, UNUserNotificationCenterDele
                 await synchronize()
                 return
             }
-            lastRegistration = stamp; notice = nil
-        } catch { notice = L10n.text("Registrazione notifiche in attesa. Riprova tornando online.") }
+            lastRegistration = stamp; registered = true; notice = nil
+        } catch {
+            if api === model.api {
+                registered = false
+                notice = L10n.text("Registrazione notifiche in attesa. Riprova tornando online.")
+            }
+        }
     }
     func disconnect(client: ReaderAPI?) async {
         if let client { try? await client.unregisterPush(device: deviceID) }
         UIApplication.shared.unregisterForRemoteNotifications()
         lastRegistration = nil; token = nil; notice = nil
+        permission = nil; registered = false; quiet = false
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {

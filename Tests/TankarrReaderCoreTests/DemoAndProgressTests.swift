@@ -136,9 +136,25 @@ final class DemoAndProgressTests: XCTestCase {
         let single = [row("a", "completed"), row("b", "completed")]
         XCTAssertEqual(SeriesStatusFilter.available(in: single), [.all, .completed])
         XCTAssertFalse(SeriesStatusFilter.isUseful(for: single), "One state only: hide the filter")
-        XCTAssertTrue(SeriesStatusFilter.isUseful(for: single, selected: .hiatus), "A saved choice must stay reachable")
-        XCTAssertEqual(SeriesStatusFilter.available(in: single, selected: .hiatus), [.all, .completed, .hiatus])
+        XCTAssertFalse(SeriesStatusFilter.isUseful(for: single, selected: .hiatus))
+        XCTAssertEqual(SeriesStatusFilter.available(in: single, selected: .hiatus), [.all, .completed])
         XCTAssertFalse(SeriesStatusFilter.isUseful(for: []))
+    }
+
+    func testStatusSelectionFollowsVisibleMatchesAfterLanguageSearchAndRefresh() {
+        let en = LibrarySeries(id: "one", title: "Green", description: "", authors: [], language: "en", booksCount: 2, coverPath: "", status: "ongoing")
+        let it = LibrarySeries(id: "two", title: "Blue", description: "", authors: [], language: "it", booksCount: 1, coverPath: "", status: "completed")
+        let rows = [en, it]
+        let options = SeriesStatusFilter.available(in: rows)
+        XCTAssertEqual(SeriesStatusFilter.resolved("ongoing", in: options), .ongoing)
+        for subset in [rows.filter { LibraryLanguage.matches("it", $0) }, rows.filter { $0.matchesLibrarySearch("Blue") }, [it], []] {
+            let present = SeriesStatusFilter.available(in: subset)
+            let selection = SeriesStatusFilter.resolved("ongoing", in: present)
+            XCTAssertFalse(present.contains(.ongoing))
+            XCTAssertEqual(selection, .all)
+            XCTAssertEqual(subset.filter(selection.matches), subset)
+        }
+        XCTAssertEqual(SeriesStatusFilter.resolved("obsolete", in: options), .all)
     }
 
     func testLanguageFilterMatchesBaseLanguageAndKeepsUnlabelledSeriesUnderAll() {

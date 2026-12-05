@@ -20,19 +20,22 @@ struct LibraryView: View {
         let page: Int?
     }
     @AppStorage("libraryStatusFilter") private var statusFilterValue = SeriesStatusFilter.all.rawValue
-    private var statusFilter: SeriesStatusFilter { SeriesStatusFilter(rawValue: statusFilterValue) ?? .all }
-    private var statusOptions: [SeriesStatusFilter] { SeriesStatusFilter.available(in: model.visibleLibrary, selected: statusFilter) }
-    private var showsStatusFilter: Bool { SeriesStatusFilter.isUseful(for: model.visibleLibrary, selected: statusFilter) }
     @AppStorage("libraryLanguageFilter") private var languageFilter = ""
     private var languageOptions: [LibraryLanguageOption] { LibraryLanguage.available(in: model.visibleLibrary, selected: languageFilter) }
     private var showsLanguageFilter: Bool { LibraryLanguage.isUseful(for: model.visibleLibrary, selected: languageFilter) }
-    private var filtered: [LibrarySeries] {
+    private var statusCandidates: [LibrarySeries] {
         if showFollowed && model.offlineMode { return [] }
-        let rows = showFollowed ? model.visibleLibrary.filter { model.followedSeries.contains($0.id) } : model.visibleLibrary
-        return rows.filter { $0.matchesLibrarySearch(search) && statusFilter.matches($0) && LibraryLanguage.matches(languageFilter, $0) }
+        return model.visibleLibrary.filter {
+            (!showFollowed || model.followedSeries.contains($0.id))
+                && $0.matchesLibrarySearch(search) && LibraryLanguage.matches(languageFilter, $0)
+        }
     }
     var body: some View {
-        let filtered = self.filtered
+        let candidates = statusCandidates
+        let statusOptions = SeriesStatusFilter.available(in: candidates)
+        let statusFilter = SeriesStatusFilter.resolved(statusFilterValue, in: statusOptions)
+        let filtered = candidates.filter(statusFilter.matches)
+        let staleStatus = model.canBrowse && !model.isLibrarySyncing && statusFilter.rawValue != statusFilterValue
         NavigationStack(path: $path) {
             ScrollView {
                 if let error = model.error {
@@ -52,11 +55,6 @@ struct LibraryView: View {
                         if showFollowed && model.offlineMode {
                             ContentUnavailableView(L10n.text("Serie seguite non disponibili offline"), systemImage: "bell.slash",
                                 description: Text(L10n.text("Torna online per vedere le serie seguite e gestire le notifiche.")))
-                        } else if statusFilter != .all && search.isEmpty {
-                            ContentUnavailableView(L10n.text("Nessuna serie con questo stato"), systemImage: "line.3.horizontal.decrease.circle",
-                                description: Text(L10n.text("Scegli un altro stato o mostra tutte le serie.")))
-                            Button(L10n.text("Mostra tutte")) { statusFilterValue = SeriesStatusFilter.all.rawValue }
-                                .buttonStyle(.bordered).accessibilityIdentifier("status-filter-reset")
                         } else if !languageFilter.isEmpty && search.isEmpty {
                             ContentUnavailableView(L10n.text("Nessuna serie in questa lingua"), systemImage: "globe",
                                 description: Text(L10n.text("Scegli un’altra lingua o mostra tutte le serie.")))
@@ -96,7 +94,7 @@ struct LibraryView: View {
                     Button { showDownloads = true } label: {
                         Label(L10n.text("Download"), systemImage: "arrow.down.circle")
                     }.accessibilityIdentifier("downloads")
-                    libraryActions
+                    libraryActions(statusOptions: statusOptions, statusFilter: statusFilter)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -119,6 +117,9 @@ struct LibraryView: View {
                 .environmentObject(model)
                 .environmentObject(model.downloads)
         }
+        .onChange(of: staleStatus, initial: true) { _, stale in
+            if stale { statusFilterValue = SeriesStatusFilter.all.rawValue }
+        }
         .onChange(of: model.pendingPushSeriesID) { _, _ in openPushSeries() }
         .onChange(of: model.library.map(\.id)) { _, _ in openPushSeries(); openReaderLink() }
         .onChange(of: model.busy) { _, busy in if !busy { openPushSeries(); openReaderLink() } }
@@ -140,12 +141,14 @@ struct LibraryView: View {
                 .environmentObject(model.downloads)
         }
     }
-    private var libraryActions: some View {
+    private func libraryActions(statusOptions: [SeriesStatusFilter], statusFilter: SeriesStatusFilter) -> some View {
         Menu {
-            if model.canBrowse && showsStatusFilter {
+            if model.canBrowse && statusOptions.count > 2 {
                 Menu {
-                    Picker(L10n.text("Stato della serie"), selection: $statusFilterValue) {
-                        ForEach(statusOptions) { option in Text(option.title).tag(option.rawValue) }
+                    Picker(L10n.text("Stato della serie"), selection: Binding(
+                        get: { statusFilter }, set: { statusFilterValue = $0.rawValue }
+                    )) {
+                        ForEach(statusOptions) { option in Text(option.title).tag(option) }
                     }
                 } label: {
                     Label(L10n.text("Stato della serie"), systemImage: "line.3.horizontal.decrease.circle")
@@ -461,10 +464,24 @@ struct SeriesView: View {
                             Text(L10n.text("Le notifiche push non sono ancora configurate su questo server."))
                                 .font(.caption).foregroundStyle(.orange)
                         } else {
-                            Button(L10n.text(push.denied ? "Apri impostazioni notifiche" : "Attiva notifiche")) {
-                                if push.denied, let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                                else { Task { await push.requestPermission() } }
-                            }.accessibilityIdentifier("enable-push-notifications")
+                            if push.registered {
+                                Label(L10n.text(push.quiet ? "Notifiche silenziose su questo dispositivo" : "Notifiche attive su questo dispositivo"),
+                                      systemImage: push.quiet ? "bell.slash" : "bell.fill")
+                                    .font(.caption)
+                            }
+                            if push.permission == .denied || (push.registered && push.quiet) {
+                                Button(L10n.text("Apri impostazioni notifiche")) {
+                                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                                }.accessibilityIdentifier("notification-settings")
+                            } else if !push.registered {
+                                if push.permission == nil || push.permission == .notDetermined {
+                                    Button(L10n.text("Attiva notifiche")) { Task { await push.requestPermission() } }
+                                        .accessibilityIdentifier("enable-push-notifications")
+                                } else {
+                                    Button(L10n.text("Riprova registrazione notifiche")) { Task { await push.synchronize() } }
+                                        .accessibilityIdentifier("retry-push-registration")
+                                }
+                            }
                             if let message = push.notice { Text(message).font(.caption).foregroundStyle(.orange) }
                         }
                     }

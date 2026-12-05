@@ -213,16 +213,20 @@ public enum SeriesStatusFilter: String, CaseIterable, Identifiable, Sendable {
         self == .all || series.publicationStatus == self
     }
 
-    /// Options worth offering for these series: `all` first, then only the states that have at
-    /// least one series. The current choice stays listed so the picker never points at nothing.
-    public static func available(in series: [LibrarySeries], selected: SeriesStatusFilter = .all) -> [SeriesStatusFilter] {
+    /// All first, followed by the publication states represented in the current results.
+    public static func available(in series: [LibrarySeries], selected _: SeriesStatusFilter = .all) -> [SeriesStatusFilter] {
         let present = Set(series.map(\.publicationStatus))
-        return allCases.filter { $0 == .all || present.contains($0) || $0 == selected }
+        return allCases.filter { $0 == .all || present.contains($0) }
     }
 
-    /// The filter is useless until the library holds at least two different states.
-    public static func isUseful(for series: [LibrarySeries], selected: SeriesStatusFilter = .all) -> Bool {
-        selected != .all || Set(series.map(\.publicationStatus)).count > 1
+    /// A preference from a previous library or search can refer to a state with no matches.
+    public static func resolved(_ saved: String, in options: [SeriesStatusFilter]) -> SeriesStatusFilter {
+        guard let state = Self(rawValue: saved), options.contains(state) else { return .all }
+        return state
+    }
+
+    public static func isUseful(for series: [LibrarySeries], selected _: SeriesStatusFilter = .all) -> Bool {
+        available(in: series).count > 2
     }
 }
 

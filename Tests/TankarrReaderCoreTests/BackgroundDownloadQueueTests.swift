@@ -31,13 +31,13 @@ final class BackgroundDownloadQueueTests: XCTestCase {
         queue.jobs = try [job(), job(1)]
         queue.jobs[0].remaining = Array(0..<150)
         let initial = queue.next(excluding: [])
-        XCTAssertEqual(initial.count, 64)
-        XCTAssertEqual(initial.compactMap(\.index), Array(0..<64))
+        XCTAssertEqual(initial.count, 6)
+        XCTAssertEqual(initial.compactMap(\.index), Array(0..<6))
         XCTAssertTrue(queue.next(excluding: Set(initial)).isEmpty)
-        queue.jobs[0].remaining?.removeFirst(20)
-        let active = Set(initial.dropFirst(20))
+        queue.jobs[0].remaining?.removeFirst(2)
+        let active = Set(initial.dropFirst(2))
         let refill = queue.next(excluding: active)
-        XCTAssertEqual(refill.compactMap(\.index), Array(64..<84))
+        XCTAssertEqual(refill.compactMap(\.index), Array(6..<8))
         XCTAssertTrue(active.isDisjoint(with: refill))
     }
 
@@ -108,6 +108,67 @@ final class BackgroundDownloadQueueTests: XCTestCase {
         XCTAssertThrowsError(try queue.validate(for: account))
         queue.jobs[0].remaining = []
         XCTAssertFalse(queue.accepts(page), "A metadata response cannot overwrite a prepared book")
+    }
+
+    func testNormalBatchHasSpacedStartTimesEvenWhenRefilledImmediately() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var queue = BackgroundDownloadQueue(account: account)
+        var starts: [Date] = []
+        for _ in 0..<BackgroundDownloadQueue.batchSize {
+            starts.append(queue.earliestStart(after: starts.last, now: now))
+        }
+        XCTAssertEqual(starts.first, now)
+        XCTAssertEqual(starts.last!.timeIntervalSince(now), 1.0, accuracy: 0.00001)
+        queue.recordRateLimit(retryAfter: nil, serverDate: nil, now: now)
+        XCTAssertEqual(queue.earliestStart(after: starts.last, now: now), now.addingTimeInterval(5))
+    }
+
+    func testRateLimitSurvivesRelaunchAndPacesRemainingPages() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var queue = BackgroundDownloadQueue(account: account)
+        queue.jobs = try [job(), job(1)]
+        queue.jobs[0].remaining = [3, 5]
+        // This is also the wire format of queues saved before throttling existed.
+        let legacy = try JSONEncoder().encode(queue)
+        XCTAssertFalse(String(decoding: legacy, as: UTF8.self).contains("rateLimit"))
+        queue = try JSONDecoder().decode(BackgroundDownloadQueue.self, from: legacy)
+        XCTAssertTrue(queue.recordRateLimit(retryAfter: "7200", serverDate: nil, now: now))
+        queue = try JSONDecoder().decode(BackgroundDownloadQueue.self, from: JSONEncoder().encode(queue))
+        try queue.validate(for: account)
+        let deadline = now.addingTimeInterval(7200)
+        XCTAssertEqual(queue.rateLimit?.notBefore, deadline)
+        let probe = queue.next(excluding: [])
+        XCTAssertEqual(probe.map(\.index), [3])
+        XCTAssertTrue(queue.next(excluding: Set(probe)).isEmpty)
+        queue.recordSuccessfulRetry(now: now)
+        XCTAssertEqual(queue.rateLimit?.notBefore, deadline)
+        queue.jobs[0].remaining = [5]
+        queue.recordSuccessfulRetry(now: deadline)
+        XCTAssertEqual(queue.rateLimit?.notBefore, deadline.addingTimeInterval(1))
+        XCTAssertEqual(queue.next(excluding: []).map(\.index), [5])
+        queue.jobs = []
+        queue.finishRateLimitedSelection()
+        XCTAssertNil(queue.rateLimit)
+    }
+
+    func testServerClockAndFallbackBackoffAndConcurrentResponses() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var queue = BackgroundDownloadQueue(account: account)
+        let server = "Fri, 04 Dec 2026 12:00:00 GMT"
+        queue.recordRateLimit(retryAfter: "Fri, 04 Dec 2026 12:01:30 GMT", serverDate: server, now: now)
+        XCTAssertEqual(queue.rateLimit?.notBefore, now.addingTimeInterval(90))
+        XCTAssertFalse(queue.recordRateLimit(retryAfter: nil, serverDate: nil, superseded: true, now: now))
+        XCTAssertTrue(queue.recordRateLimit(retryAfter: "120", serverDate: nil, superseded: true, now: now))
+        XCTAssertEqual(queue.rateLimit?.notBefore, now.addingTimeInterval(120))
+        XCTAssertEqual(queue.rateLimit?.consecutiveResponses, 1)
+        var clock = now.addingTimeInterval(120)
+        for seconds in [10, 20, 40, 80, 160, 300, 300] {
+            queue.recordRateLimit(retryAfter: "malformed", serverDate: nil, now: clock)
+            clock = clock.addingTimeInterval(Double(seconds))
+            XCTAssertEqual(queue.rateLimit?.notBefore, clock)
+        }
+        queue.finishRateLimitedSelection()
+        XCTAssertEqual(queue.rateLimit?.notBefore, clock, "Clearing jobs must not bypass a pending 429")
     }
 
     func testBackgroundRequestsUseSameEndpointAndNeverPutPasswordInURL() throws {

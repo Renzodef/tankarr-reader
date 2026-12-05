@@ -30,10 +30,69 @@ public struct BackgroundPage: Codable, Hashable, Sendable {
     }
 }
 
+/// Applies to every page and metadata request in this account. A completed
+/// probe keeps the rest of this selection paced until the queue drains.
+public struct DownloadRateLimit: Codable, Sendable {
+    public let notBefore: Date
+    public let consecutiveResponses: Int
+
+    static func httpDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        for format in ["EEE, dd MMM yyyy HH:mm:ss 'GMT'", "EEEE, dd-MMM-yy HH:mm:ss 'GMT'", "EEE MMM d HH:mm:ss yyyy"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: value) { return date }
+        }
+        return nil
+    }
+
+    static func serverDelay(_ value: String?, serverDate: String?, now: Date) -> TimeInterval? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        if value.utf8.allSatisfy({ (48...57).contains($0) }) {
+            return min(TimeInterval(value) ?? .infinity, Date.distantFuture.timeIntervalSince(now))
+        }
+        guard let date = httpDate(value) else { return nil }
+        return date.timeIntervalSince(httpDate(serverDate) ?? now)
+    }
+}
+
 public struct BackgroundDownloadQueue: Codable, Sendable {
     public let schema: Int
     public let account: String
     public var jobs: [BackgroundDownloadJob]
+    public private(set) var rateLimit: DownloadRateLimit?
+
+    @discardableResult
+    public mutating func recordRateLimit(retryAfter: String?, serverDate: String?, superseded: Bool = false,
+                                         now: Date = Date()) -> Bool {
+        let delay = DownloadRateLimit.serverDelay(retryAfter, serverDate: serverDate, now: now)
+        if superseded, let rateLimit {
+            // Multiple responses from the same batch share one backoff. Honor
+            // an explicitly longer window without incrementing the strike count.
+            guard let delay, now.addingTimeInterval(delay) > rateLimit.notBefore else { return false }
+            self.rateLimit = DownloadRateLimit(notBefore: now.addingTimeInterval(delay),
+                                               consecutiveResponses: rateLimit.consecutiveResponses)
+            return true
+        }
+        let count = min((rateLimit?.consecutiveResponses ?? 0) + 1, 7)
+        let backoff = min(300, 5 * pow(2.0, Double(count - 1)))
+        let interval = max(backoff, delay ?? 0)
+        let deadline = max(rateLimit?.notBefore ?? now, now.addingTimeInterval(interval))
+        rateLimit = DownloadRateLimit(notBefore: deadline, consecutiveResponses: count)
+        return true
+    }
+
+    public mutating func recordSuccessfulRetry(now: Date = Date()) {
+        guard let rateLimit, now >= rateLimit.notBefore else { return }
+        self.rateLimit = DownloadRateLimit(notBefore: now.addingTimeInterval(1), consecutiveResponses: 0)
+    }
+
+    public mutating func finishRateLimitedSelection() {
+        if jobs.isEmpty && rateLimit?.consecutiveResponses == 0 { rateLimit = nil }
+    }
+
     public init(account: OfflineAccount) { schema = 1; self.account = account.key; jobs = [] }
     public func accepts(_ page: BackgroundPage) -> Bool {
         guard page.account == account, let job = jobs.first(where: { $0.token == page.token && $0.listing.id == page.book }) else { return false }
@@ -47,11 +106,19 @@ public struct BackgroundDownloadQueue: Codable, Sendable {
         !paused && currentTaskID == taskID && accepts(page)
     }
     public func canResume(paused: Bool) -> Bool { paused && !jobs.isEmpty }
-    /// Batch pages instead of waking iOS once per page. Only two connections run
-    /// concurrently; the bounded batch limits session/disk overhead on big packs.
-    public func next(excluding running: Set<BackgroundPage>, limit: Int = 64) -> [BackgroundPage] {
+    /// Small batches prevent the background session from releasing a large
+    /// burst if several scheduled start times pass while the radio is offline.
+    public static let batchSize = 6
+
+    public func earliestStart(after previous: Date?, now: Date = Date()) -> Date {
+        // Leave capacity for interactive reading and other clients on the IP.
+        let nextSlot = previous?.addingTimeInterval(0.2) ?? now
+        return max(now, nextSlot, rateLimit?.notBefore ?? now)
+    }
+
+    public func next(excluding running: Set<BackgroundPage>, limit: Int = Self.batchSize) -> [BackgroundPage] {
         var result: [BackgroundPage] = []
-        var slots = max(0, limit - running.count)
+        var slots = max(0, (rateLimit == nil ? limit : min(1, limit)) - running.count)
         for job in jobs {
             guard slots > 0 else { break }
             let indices: [Int?] = job.remaining.map { $0.map(Optional.some) } ?? [nil]
@@ -66,6 +133,10 @@ public struct BackgroundDownloadQueue: Codable, Sendable {
         guard schema == 1, self.account == account.key, jobs.count <= 20_000,
               Set(jobs.map(\.listing.id)).count == jobs.count,
               Set(jobs.map(\.token)).count == jobs.count else { throw OfflineError.invalidStorage }
+        if let rateLimit {
+            guard rateLimit.notBefore.timeIntervalSinceReferenceDate.isFinite,
+                  (0...7).contains(rateLimit.consecutiveResponses) else { throw OfflineError.invalidStorage }
+        }
         for job in jobs {
             _ = try Endpoint.identifier(job.series.id); _ = try Endpoint.identifier(job.listing.id)
             if let remaining = job.remaining {

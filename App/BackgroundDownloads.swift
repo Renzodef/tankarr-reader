@@ -13,6 +13,7 @@ final class BackgroundDownloads {
     private var api: ReaderAPI
     private var queue: BackgroundDownloadQueue
     private var running: [BackgroundPage: URLSessionDownloadTask] = [:]
+    private var lastScheduledStart: Date?
     private var tail: Task<Void, Never>?
     private var started = false
     private var paused = false
@@ -52,13 +53,18 @@ final class BackgroundDownloads {
         guard !started else { return }
         queue = try await store.backgroundQueue(account: account)
         let tasks = await session.allTasks
-        for task in tasks {
+        for task in tasks.sorted(by: { $0.taskIdentifier < $1.taskIdentifier }) {
             guard let task = task as? URLSessionDownloadTask,
                   let page = BackgroundPage(taskDescription: task.taskDescription), queue.accepts(page),
-                  running[page] == nil, task.state != .completed, task.state != .canceling else {
+                  running.count < BackgroundDownloadQueue.batchSize, running[page] == nil, task.state != .completed, task.state != .canceling else {
+                task.cancel(); continue
+            }
+            if let limit = queue.rateLimit,
+               !running.isEmpty || (task.earliestBeginDate ?? .distantPast) < limit.notBefore.addingTimeInterval(-0.001) {
                 task.cancel(); continue
             }
             running[page] = task
+            if let date = task.earliestBeginDate { lastScheduledStart = max(lastScheduledStart ?? date, date) }
             if task.state == .suspended { task.resume() }
         }
         started = true
@@ -87,6 +93,7 @@ final class BackgroundDownloads {
     }
     private func notify() { changed?(queue.jobs, queue.canResume(paused: paused)) }
     private func persist() async throws {
+        queue.finishRateLimitedSelection()
         try await store.saveBackgroundQueue(queue, account: account)
         notify()
     }
@@ -157,6 +164,10 @@ final class BackgroundDownloads {
             catch { if !running.isEmpty { break }; throw error }
             let request = try api.backgroundRequest(book: page.book, page: page.index)
             let task = session.downloadTask(with: request)
+            // The system can wake this task after suspension or process death.
+            let start = queue.earliestStart(after: lastScheduledStart)
+            task.earliestBeginDate = start
+            lastScheduledStart = start
             task.taskDescription = page.taskDescription
             task.countOfBytesClientExpectsToReceive = page.index == nil ? 64 * 1024 : 4 * 1024 * 1024
             running[page] = task; task.resume()
@@ -170,10 +181,31 @@ final class BackgroundDownloads {
             // On a background relaunch iOS may deliver an already completed
             // task that allTasks no longer lists. Accept that saved page while
             // still rejecting a replaced task or an explicitly paused queue.
-            guard let page, !self.paused, self.queue.accepts(page),
-                  self.running[page]?.taskIdentifier == taskID || self.running[page] == nil else { return }
-            self.running[page] = nil
+            guard let page, !self.paused, self.queue.accepts(page) else { return }
+            let current = self.running[page]?.taskIdentifier
+            let owned = current == taskID
             do {
+                if let http = response as? HTTPURLResponse, http.statusCode == 429, http.url == original {
+                    guard owned || current == nil || self.queue.rateLimit != nil else { return }
+                    // On relaunch, a completed retry can be absent from allTasks.
+                    // Count its failure if the previous cooldown has expired and
+                    // there is no replacement. Other late replies share the wait.
+                    let now = Date()
+                    let waiting = (self.queue.rateLimit?.notBefore ?? .distantPast) > now
+                    let superseded = !owned && (waiting || !self.running.isEmpty)
+                    guard self.queue.recordRateLimit(retryAfter: http.value(forHTTPHeaderField: "Retry-After"),
+                                                     serverDate: http.value(forHTTPHeaderField: "Date"),
+                                                     superseded: superseded, now: now) else { return }
+                    try await self.persist()
+                    self.running.values.forEach { $0.cancel() }; self.running = [:]
+                    self.lastScheduledStart = nil
+                    try await self.pump()
+                    return
+                }
+                guard owned || current == nil else { return }
+                if !owned, self.queue.rateLimit != nil,
+                   error != nil || (response as? HTTPURLResponse)?.statusCode != 200 { return }
+                self.running[page] = nil
                 if let error { throw error }
                 guard let file, let http = response as? HTTPURLResponse else { throw ReaderError.unavailable(0) }
                 if http.statusCode == 401 { throw ReaderError.unauthorized }
@@ -204,6 +236,7 @@ final class BackgroundDownloads {
                     }
                     self.queue.jobs[offset].remaining = missing
                 }
+                if owned || self.running.isEmpty { self.queue.recordSuccessfulRetry() }
                 try await self.persist()
                 try await self.pump()
             } catch { await self.stopForError(error, book: page.book) }
@@ -232,6 +265,15 @@ private final class BackgroundDownloadDelegate: NSObject, URLSessionDownloadDele
     init(owner: BackgroundDownloads) { self.owner = owner }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let page = BackgroundPage(taskDescription: downloadTask.taskDescription)
+        // The temporary error document is never a page. Report a rate limit
+        // without first copying its body to protected image storage.
+        if (downloadTask.response as? HTTPURLResponse)?.statusCode == 429 {
+            DispatchQueue.main.async { [weak self] in
+                self?.owner?.received(page, taskID: downloadTask.taskIdentifier, file: nil,
+                                      response: downloadTask.response, original: downloadTask.originalRequest?.url, error: nil)
+            }
+            return
+        }
         var kept: URL?
         var failure: Error?
         do {
@@ -255,7 +297,14 @@ private final class BackgroundDownloadDelegate: NSObject, URLSessionDownloadDele
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         let page = BackgroundPage(taskDescription: task.taskDescription)
-        DispatchQueue.main.async { [weak self] in self?.owner?.failedTask(page, taskID: task.taskIdentifier, error: error) }
+        DispatchQueue.main.async { [weak self] in
+            if (task.response as? HTTPURLResponse)?.statusCode == 429 {
+                self?.owner?.received(page, taskID: task.taskIdentifier, file: nil,
+                                      response: task.response, original: task.originalRequest?.url, error: error)
+            } else {
+                self?.owner?.failedTask(page, taskID: task.taskIdentifier, error: error)
+            }
+        }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {

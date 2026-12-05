@@ -9,7 +9,10 @@ The demo keeps a local selection and does not register devices with Apple.
 
 The first Follow asks for the iOS permission when the server has configured push.
 If it is denied, the series stays followed and the series page offers **Open
-notification settings**. iOS handles delivery even with Reader in the background or closed;
+notification settings**. Once the gateway accepts this installation, the series page shows
+its registration status. Quiet authorization or disabled alert banners link directly to
+the iOS notification settings. A pending registration can be retried on the same page.
+iOS handles delivery even with Reader in the background or closed;
 no polling, watchers or timers are created in the app. A push cannot be received
 before installing a compatible build, opening the app and allowing
 notifications on the device.
