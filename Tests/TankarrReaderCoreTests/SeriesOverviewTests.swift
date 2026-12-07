@@ -51,4 +51,15 @@ final class SeriesOverviewTests: XCTestCase {
         XCTAssertNil(chapter.listSubtitle)
         XCTAssertEqual(unnumbered.listSubtitle, "One-shot")
     }
+
+    func testLibrarySearchMatchesAliasesAndDecodesThem() throws {
+        let json = #"{"items":[{"id":"hana","title":"Boys Over Flowers","description":"","authors":["Yoko Kamio"],"language":"en","books_count":3,"cover_path":"/v1/series/hana/cover","aliases":["Hana Yori Dango","花より男子"]},{"id":"old","title":"Old Server","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/v1/series/old/cover"}]}"#
+        let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let items = try decoder.decode(LibraryResponse.self, from: Data(json.utf8)).items
+        XCTAssertTrue(items[0].matchesLibrarySearch("hana yori"))
+        XCTAssertTrue(items[0].matchesLibrarySearch("花より"))
+        XCTAssertTrue(items[0].matchesLibrarySearch("Boys over"))
+        XCTAssertFalse(items[1].matchesLibrarySearch("hana yori"))
+        XCTAssertNil(items[1].aliases)
+    }
 }

@@ -154,6 +154,9 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     /// Publication state sent by the gateway: ongoing, completed, hiatus, cancelled or unknown.
     /// Older servers omit it; the series then counts as unknown.
     public var status: String? = nil
+    /// Other titles of the series (romanized, original, other markets), used only by search.
+    /// Older servers omit them.
+    public var aliases: [String]? = nil
 
     public var publicationStatus: SeriesStatusFilter {
         SeriesStatusFilter(rawValue: (status ?? "").lowercased()).flatMap { $0 == .all ? nil : $0 } ?? .unknown
@@ -168,6 +171,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     public func matchesLibrarySearch(_ query: String) -> Bool {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty || title.localizedStandardContains(query)
+            || (aliases ?? []).contains { $0.localizedStandardContains(query) }
             || authorNames.contains { $0.localizedStandardContains(query) }
     }
 
@@ -179,7 +183,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     }
 
     public init(id: String, title: String, description: String, authors: [String], language: String,
-                booksCount: Int, coverPath: String, catalogueLinks: [CatalogueLink]? = nil, status: String? = nil) {
+                booksCount: Int, coverPath: String, catalogueLinks: [CatalogueLink]? = nil, status: String? = nil,
+                aliases: [String]? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -189,6 +194,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         self.coverPath = coverPath
         self.catalogueLinks = catalogueLinks
         self.status = status
+        self.aliases = aliases
     }
 }
 
