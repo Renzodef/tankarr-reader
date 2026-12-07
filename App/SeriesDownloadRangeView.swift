@@ -50,6 +50,6 @@ struct SeriesDownloadRangeView: View {
         }
     }
     private func label(_ book: LibraryBook) -> String {
-        [book.label, book.title, book.language.uppercased()].filter { !$0.isEmpty }.joined(separator: " · ")
+        [book.label, book.listSubtitle ?? "", book.language.uppercased()].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

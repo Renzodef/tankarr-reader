@@ -435,6 +435,7 @@ struct SeriesView: View {
     private var bookmark: ReaderBookmark? { model.bookmarks.first { $0.seriesId == series.id } }
     var body: some View {
         List {
+            infoSection
             let authors = series.authorNames
             if !authors.isEmpty {
                 Section(L10n.text("Autori")) {
@@ -534,7 +535,7 @@ struct SeriesView: View {
                                     Image(systemName: model.position(book.id) > 0 ? "book.pages" : "book.closed").foregroundStyle(.orange)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(book.label).foregroundStyle(.primary)
-                                        if !book.title.isEmpty { Text(book.title).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                                        if let subtitle = book.listSubtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                                     }
                                     Spacer()
                                     Text(book.language.uppercased()).font(.caption2).foregroundStyle(.secondary)
@@ -611,6 +612,54 @@ struct SeriesView: View {
                     }
                 } message: { Text(L10n.text("La libreria e i segnalibri sul server restano invariati.")) }
     }
+    private var infoSection: some View {
+        let status = series.publicationStatus
+        let language = LibraryLanguage.code(of: series)
+        let overview = SeriesOverview(books: books) { model.position($0) > 0 }
+        return Section(L10n.text("Informazioni")) {
+            LabeledContent(L10n.text("Pubblicazione")) {
+                Label(status.seriesLabel, systemImage: status.systemImage)
+                    .foregroundStyle(statusColor(status))
+            }.accessibilityIdentifier("series-publication-status")
+            if !language.isEmpty {
+                LabeledContent(L10n.text("Lingua"), value: LibraryLanguage.name(of: language))
+            }
+            if books.isEmpty {
+                LabeledContent(L10n.text("Libri"), value: "\(series.booksCount)")
+            } else {
+                if overview.volumeCount > 0 {
+                    if let range = overview.volumeRange, range.lowerBound != range.upperBound {
+                        LabeledContent(L10n.text("Volumi"),
+                                       value: L10n.format("%d (%d–%d)", overview.volumeCount, range.lowerBound, range.upperBound))
+                    } else {
+                        LabeledContent(L10n.text("Volumi"), value: "\(overview.volumeCount)")
+                    }
+                }
+                if overview.chapterCount > 0 {
+                    LabeledContent(L10n.text("Capitoli"), value: "\(overview.chapterCount)")
+                }
+                if !overview.missingVolumes.isEmpty {
+                    LabeledContent(L10n.text("Volumi mancanti")) {
+                        Text(SeriesOverview.compactRanges(overview.missingVolumes)).foregroundStyle(.orange)
+                    }.accessibilityIdentifier("series-missing-volumes")
+                }
+                if overview.startedCount > 0 {
+                    LabeledContent(L10n.text("Iniziati"), value: L10n.format("%d di %d libri", overview.startedCount, books.count))
+                }
+            }
+        }
+    }
+
+    private func statusColor(_ status: SeriesStatusFilter) -> Color {
+        switch status {
+        case .ongoing: return .green
+        case .completed: return .blue
+        case .hiatus: return .orange
+        case .cancelled: return .red
+        case .all, .unknown: return .secondary
+        }
+    }
+
     private var catalogueSection: some View {
         let links = (loadedCatalogueLinks ?? series.catalogueLinks ?? []).filter { $0.destination != nil }
         return Group {
