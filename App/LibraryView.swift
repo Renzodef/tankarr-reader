@@ -21,9 +21,10 @@ struct LibraryView: View {
     }
     @AppStorage("libraryStatusFilter") private var statusFilterValue = SeriesStatusFilter.all.rawValue
     @AppStorage("libraryLanguageFilter") private var languageFilter = ""
+    @AppStorage("libraryCategoryFilter") private var categoryFilterValue = SeriesCategory.all.rawValue
     private var languageOptions: [LibraryLanguageOption] { LibraryLanguage.available(in: model.visibleLibrary, selected: languageFilter) }
     private var showsLanguageFilter: Bool { LibraryLanguage.isUseful(for: model.visibleLibrary, selected: languageFilter) }
-    private var statusCandidates: [LibrarySeries] {
+    private var categoryCandidates: [LibrarySeries] {
         if showFollowed && model.offlineMode { return [] }
         return model.visibleLibrary.filter {
             (!showFollowed || model.followedSeries.contains($0.id))
@@ -31,11 +32,15 @@ struct LibraryView: View {
         }
     }
     var body: some View {
-        let candidates = statusCandidates
+        let categoryBase = categoryCandidates
+        let categoryOptions = SeriesCategory.available(in: categoryBase)
+        let categoryFilter = SeriesCategory.resolved(categoryFilterValue, in: categoryOptions)
+        let candidates = categoryBase.filter(categoryFilter.matches)
         let statusOptions = SeriesStatusFilter.available(in: candidates)
         let statusFilter = SeriesStatusFilter.resolved(statusFilterValue, in: statusOptions)
         let filtered = candidates.filter(statusFilter.matches)
         let staleStatus = model.canBrowse && !model.isLibrarySyncing && statusFilter.rawValue != statusFilterValue
+        let staleCategory = model.canBrowse && !model.isLibrarySyncing && categoryFilter.rawValue != categoryFilterValue
         NavigationStack(path: $path) {
             ScrollView {
                 if let error = model.error {
@@ -55,6 +60,11 @@ struct LibraryView: View {
                         if showFollowed && model.offlineMode {
                             ContentUnavailableView(L10n.text("Serie seguite non disponibili offline"), systemImage: "bell.slash",
                                 description: Text(L10n.text("Torna online per vedere le serie seguite e gestire le notifiche.")))
+                        } else if categoryFilter != .all && search.isEmpty {
+                            ContentUnavailableView(L10n.text("Nessuna serie in questa categoria"), systemImage: "square.stack",
+                                description: Text(L10n.text("Scegli un’altra categoria o mostra tutte le serie.")))
+                            Button(L10n.text("Mostra tutte")) { categoryFilterValue = SeriesCategory.all.rawValue }
+                                .buttonStyle(.bordered).accessibilityIdentifier("category-filter-reset")
                         } else if !languageFilter.isEmpty && search.isEmpty {
                             ContentUnavailableView(L10n.text("Nessuna serie in questa lingua"), systemImage: "globe",
                                 description: Text(L10n.text("Scegli un’altra lingua o mostra tutte le serie.")))
@@ -94,7 +104,8 @@ struct LibraryView: View {
                     Button { showDownloads = true } label: {
                         Label(L10n.text("Download"), systemImage: "arrow.down.circle")
                     }.accessibilityIdentifier("downloads")
-                    libraryActions(statusOptions: statusOptions, statusFilter: statusFilter)
+                    libraryActions(statusOptions: statusOptions, statusFilter: statusFilter,
+                                   categoryOptions: categoryOptions, categoryFilter: categoryFilter)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -120,6 +131,9 @@ struct LibraryView: View {
         .onChange(of: staleStatus, initial: true) { _, stale in
             if stale { statusFilterValue = SeriesStatusFilter.all.rawValue }
         }
+        .onChange(of: staleCategory, initial: true) { _, stale in
+            if stale { categoryFilterValue = SeriesCategory.all.rawValue }
+        }
         .onChange(of: model.pendingPushSeriesID) { _, _ in openPushSeries() }
         .onChange(of: model.library.map(\.id)) { _, _ in openPushSeries(); openReaderLink() }
         .onChange(of: model.busy) { _, busy in if !busy { openPushSeries(); openReaderLink() } }
@@ -141,8 +155,20 @@ struct LibraryView: View {
                 .environmentObject(model.downloads)
         }
     }
-    private func libraryActions(statusOptions: [SeriesStatusFilter], statusFilter: SeriesStatusFilter) -> some View {
+    private func libraryActions(statusOptions: [SeriesStatusFilter], statusFilter: SeriesStatusFilter,
+                                categoryOptions: [SeriesCategory], categoryFilter: SeriesCategory) -> some View {
         Menu {
+            if model.canBrowse && categoryOptions.count > 2 {
+                Menu {
+                    Picker(L10n.text("Categoria della serie"), selection: Binding(
+                        get: { categoryFilter }, set: { categoryFilterValue = $0.rawValue }
+                    )) {
+                        ForEach(categoryOptions) { option in Text(option.title).tag(option) }
+                    }
+                } label: {
+                    Label(L10n.text("Categoria della serie"), systemImage: "square.stack")
+                }.accessibilityValue(categoryFilter.title).accessibilityIdentifier("category-filter")
+            }
             if model.canBrowse && statusOptions.count > 2 {
                 Menu {
                     Picker(L10n.text("Stato della serie"), selection: Binding(
@@ -278,6 +304,14 @@ private struct LibrarySeriesGrid: View {
                 NavigationLink(value: LibraryDestination.series(entry)) {
                     VStack(alignment: .leading, spacing: 8) {
                         CoverView(series: entry)
+                            .overlay(alignment: .topLeading) {
+                                if entry.seriesCategory != .unknown {
+                                    Text(entry.seriesCategory.title).font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 7).padding(.vertical, 3)
+                                        .background(.ultraThinMaterial, in: Capsule()).padding(6)
+                                        .accessibilityIdentifier("category-\(entry.id)")
+                                }
+                            }
                         Text(entry.title).font(.headline).lineLimit(2, reservesSpace: true).foregroundStyle(.primary)
                         Text(L10n.format(model.offlineMode ? "%d file scaricati" : "%d file disponibili",
                             model.offlineMode ? downloads.completedCounts[entry.id, default: 0] : entry.booksCount))
@@ -621,6 +655,10 @@ struct SeriesView: View {
                 Label(status.seriesLabel, systemImage: status.systemImage)
                     .foregroundStyle(statusColor(status))
             }.accessibilityIdentifier("series-publication-status")
+            if series.seriesCategory != .unknown {
+                LabeledContent(L10n.text("Categoria"), value: series.seriesCategory.title)
+                    .accessibilityIdentifier("series-category")
+            }
             if !language.isEmpty {
                 LabeledContent(L10n.text("Lingua"), value: LibraryLanguage.name(of: language))
             }
