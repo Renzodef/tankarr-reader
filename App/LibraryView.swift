@@ -652,8 +652,13 @@ struct SeriesView: View {
         let overview = SeriesOverview(books: books) { model.position($0) > 0 }
         return Section(L10n.text("Informazioni")) {
             LabeledContent(L10n.text("Pubblicazione")) {
-                Label(status.seriesLabel, systemImage: status.systemImage)
-                    .foregroundStyle(statusColor(status))
+                // An HStack, not a Label: a Label as LabeledContent value makes the row grow to a huge height.
+                HStack(spacing: 6) {
+                    Image(systemName: status.systemImage)
+                    Text(status.seriesLabel)
+                }
+                .foregroundStyle(statusColor(status))
+                .accessibilityElement(children: .combine)
             }.accessibilityIdentifier("series-publication-status")
             if series.seriesCategory != .unknown {
                 LabeledContent(L10n.text("Categoria"), value: series.seriesCategory.title)
