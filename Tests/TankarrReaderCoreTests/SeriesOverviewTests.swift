@@ -64,11 +64,11 @@ final class SeriesOverviewTests: XCTestCase {
     }
 
     func testCategoryDecodesFiltersAndFallsBackToUnknown() throws {
-        let json = #"{"items":[{"id":"a","title":"A","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/a","category":"manhwa"},{"id":"b","title":"B","description":"","authors":[],"language":"it","books_count":1,"cover_path":"/b","category":"light_novel"},{"id":"c","title":"C","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/c"},{"id":"d","title":"D","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/d","category":"all"}]}"#
+        let json = #"{"items":[{"id":"a","title":"A","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/a","category":"manhwa"},{"id":"b","title":"B","description":"","authors":[],"language":"it","books_count":1,"cover_path":"/b","category":"novel"},{"id":"c","title":"C","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/c"},{"id":"d","title":"D","description":"","authors":[],"language":"en","books_count":1,"cover_path":"/d","category":"all"}]}"#
         let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
         let items = try decoder.decode(LibraryResponse.self, from: Data(json.utf8)).items
-        XCTAssertEqual(items.map(\.seriesCategory), [.manhwa, .lightNovel, .unknown, .unknown])
-        XCTAssertEqual(SeriesCategory.available(in: items), [.all, .manhwa, .lightNovel, .unknown])
+        XCTAssertEqual(items.map(\.seriesCategory), [.manhwa, .novel, .unknown, .unknown])
+        XCTAssertEqual(SeriesCategory.available(in: items), [.all, .manhwa, .novel, .unknown])
         XCTAssertEqual(items.filter(SeriesCategory.manhwa.matches).map(\.id), ["a"])
         XCTAssertEqual(SeriesCategory.resolved("manga", in: [.all, .manhwa]), .all)
         XCTAssertEqual(SeriesCategory.resolved("manhwa", in: [.all, .manhwa]), .manhwa)
