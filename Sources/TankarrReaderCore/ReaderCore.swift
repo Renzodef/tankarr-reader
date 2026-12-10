@@ -157,7 +157,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     /// Other titles of the series (romanized, original, other markets), used only by search.
     /// Older servers omit them.
     public var aliases: [String]? = nil
-    /// Kind of work (manga, manhwa, light_novel…), see `SeriesCategory`. Older servers omit it.
+    /// Kind of work (manga, manhwa, manhua, comic, novel), see `SeriesCategory`. Older servers omit it.
     public var category: String? = nil
 
     public var publicationStatus: SeriesStatusFilter {
