@@ -485,6 +485,8 @@ struct SeriesView: View {
     @State private var showDownloadRange = false
     @State private var confirmRemoveSeries = false
     @State private var removeBookID: String?
+    @AppStorage(SeriesBookOrder.storageKey) private var orderSetting = ""
+    private var bookOrder: SeriesBookOrder { SeriesBookOrder.order(for: series.publicationStatus, setting: orderSetting) }
     private var bookmarkDownloads: [LibraryBook] {
         DownloadSelection.fromBookmark(model.bookmarks.first { $0.seriesId == series.id }, seriesID: series.id, books: books)
     }
@@ -582,8 +584,8 @@ struct SeriesView: View {
                     if let error = downloads.storageError { Text(error.localizedDescription).foregroundStyle(.orange) }
                 }
             }
-            Section(L10n.text("Disponibili da leggere")) {
-                ForEach(books) { book in
+            Section {
+                ForEach(bookOrder.arrange(books)) { book in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 12) {
                             Button { selected = Opening(id: book.id) } label: {
@@ -606,6 +608,21 @@ struct SeriesView: View {
                         if downloads.item(book.id) != nil || downloads.queuePosition(book.id) != nil {
                             Button(L10n.text("Rimuovi download"), role: .destructive) { removeBookID = book.id }
                         }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text(L10n.text("Disponibili da leggere"))
+                    Spacer()
+                    if books.count > 1 {
+                        // Flips the order for every series in the same state, as in Settings.
+                        Button {
+                            orderSetting = SeriesBookOrder.setting(orderSetting, status: series.publicationStatus, order: bookOrder.toggled)
+                        } label: {
+                            Label(bookOrder.title, systemImage: bookOrder == .newestFirst ? "arrow.down" : "arrow.up")
+                                .font(.caption).textCase(nil)
+                        }.accessibilityIdentifier("series-book-order")
+                            .accessibilityHint(L10n.text("Inverte l’ordine per tutte le serie con lo stesso stato."))
                     }
                 }
             }
@@ -795,6 +812,7 @@ struct ConnectionView: View {
     @State private var importedConfiguration: ImportedReaderConfiguration?
     @State private var importError: String?
     @State private var confirmDisconnect = false
+    @AppStorage(SeriesBookOrder.storageKey) private var orderSetting = ""
     var body: some View {
         NavigationStack {
             Form {
@@ -807,6 +825,17 @@ struct ConnectionView: View {
                     }.pickerStyle(.menu).accessibilityIdentifier("app-language")
                 } header: { Text(L10n.text("Lingua dell’app")) } footer: {
                     Text(L10n.text("La lingua dell’interfaccia è salvata su questo dispositivo. Sistema segue la lingua preferita dell’iPhone o iPad fra italiano e inglese; le altre lingue usano l’inglese. Non cambia la lingua dei libri."))
+                }
+                Section {
+                    ForEach(SeriesBookOrder.configurableStates) { status in
+                        Picker(status.seriesLabel, selection: Binding(
+                            get: { SeriesBookOrder.order(for: status, setting: orderSetting) },
+                            set: { orderSetting = SeriesBookOrder.setting(orderSetting, status: status, order: $0) })) {
+                            ForEach(SeriesBookOrder.allCases) { Text($0.title).tag($0) }
+                        }.pickerStyle(.menu).accessibilityIdentifier("series-order-\(status.rawValue)")
+                    }
+                } header: { Text(L10n.text("Ordine di volumi e capitoli")) } footer: {
+                    Text(L10n.text("Per stato della serie. Di serie le concluse vanno dal primo all’ultimo, le altre dall’ultimo uscito al primo."))
                 }
                 Section {
                     Button(L10n.text("Esplora la libreria dimostrativa")) { Task { await model.startDemo(); dismiss() } }.disabled(model.busy)
