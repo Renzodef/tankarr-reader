@@ -312,6 +312,20 @@ private struct LibrarySeriesGrid: View {
                                         .accessibilityIdentifier("category-\(entry.id)")
                                 }
                             }
+                            .overlay(alignment: .bottomLeading) {
+                                let status = entry.publicationStatus
+                                if status != .unknown {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: status.systemImage)
+                                        Text(status.seriesLabel)
+                                    }
+                                    .font(.caption2.weight(.semibold)).foregroundStyle(status.color)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(.ultraThinMaterial, in: Capsule()).padding(6)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("status-\(entry.id)")
+                                }
+                            }
                         Text(entry.title).font(.headline).lineLimit(2, reservesSpace: true).foregroundStyle(.primary)
                         Text(L10n.format(model.offlineMode ? "%d file scaricati" : "%d file disponibili",
                             model.offlineMode ? downloads.completedCounts[entry.id, default: 0] : entry.booksCount))
@@ -657,7 +671,7 @@ struct SeriesView: View {
                     Image(systemName: status.systemImage)
                     Text(status.seriesLabel)
                 }
-                .foregroundStyle(statusColor(status))
+                .foregroundStyle(status.color)
                 .accessibilityElement(children: .combine)
             }.accessibilityIdentifier("series-publication-status")
             if series.seriesCategory != .unknown {
@@ -690,16 +704,6 @@ struct SeriesView: View {
                     LabeledContent(L10n.text("Iniziati"), value: L10n.format("%d di %d libri", overview.startedCount, books.count))
                 }
             }
-        }
-    }
-
-    private func statusColor(_ status: SeriesStatusFilter) -> Color {
-        switch status {
-        case .ongoing: return .green
-        case .completed: return .blue
-        case .hiatus: return .orange
-        case .cancelled: return .red
-        case .all, .unknown: return .secondary
         }
     }
 
@@ -912,4 +916,16 @@ private struct ReaderConfigurationDocument: FileDocument {
         self.data = data
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+extension SeriesStatusFilter {
+    var color: Color {
+        switch self {
+        case .ongoing: return .green
+        case .completed: return .blue
+        case .hiatus: return .orange
+        case .cancelled: return .red
+        case .all, .unknown: return .secondary
+        }
+    }
 }
