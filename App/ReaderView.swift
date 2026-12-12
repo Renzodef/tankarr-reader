@@ -41,6 +41,7 @@ private struct ReaderChapterView: View {
     @State private var chapterLoading = false
     @State private var boundaryMessage: String?
     @State private var chapterTask: Task<Void, Never>?
+    @StateObject private var zoom = ReaderZoom()
     private var axis: ReaderAxis { book.map { options.resolvedAxis(for: $0) } ?? .horizontal }
     private var rtl: Bool { axis == .horizontal && (book.map { options.resolvedRTL(for: $0) } ?? false) }
     private var continuous: Bool { book.map { options.resolvedContinuous(for: $0) } ?? false }
@@ -90,14 +91,20 @@ private struct ReaderChapterView: View {
                     ContinuousReaderView(bookID: bookID, pageCount: book.pageCount,
                         axis: axis, rightToLeft: rtl,
                         requestedPage: continuousRequestPage, requestID: continuousRequestID,
+                        zoom: zoom,
                         loadImage: { index in try await model.page(bookID, at: index) },
                         onVisiblePage: visiblePageChanged,
                         onBoundary: { forward in step(forward ? 1 : -1, fromBoundary: true) })
                     .id(book.contentRevision)
                 } else if let image {
                     ZoomPage(image: image, identity: "\(bookID):\(loadedPage ?? 0)", axis: axis,
-                             rightToLeft: rtl, onStep: { step($0) })
+                             rightToLeft: rtl, zoom: zoom, onStep: { step($0) })
                 }
+                if zoom.isZoomed && error == nil {
+                    ReaderZoomBadge(zoom: zoom).frame(maxHeight: .infinity, alignment: .bottom)
+                        .transition(.opacity)
+                }
+                zoomKeyboardShortcuts
                 if loading && !continuous { ProgressView().tint(.white).padding(20).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 12)) }
                 if chapterLoading { ProgressView(L10n.text("Apro il capitolo…")).tint(.white).foregroundStyle(.white).padding(20).background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12)) }
                 if let error {
@@ -149,7 +156,6 @@ private struct ReaderChapterView: View {
                     }
                     HStack {
                         Button { step(rtl ? 1 : -1) } label: { Image(systemName: axis == .vertical ? "chevron.up" : "chevron.left").frame(width: 44, height: 44) }
-                            .keyboardShortcut(continuous ? nil : KeyboardShortcut(axis == .vertical ? .upArrow : .leftArrow, modifiers: []))
                             .disabled(chapterLoading || loading).accessibilityLabel(L10n.text(rtl ? "Pagina successiva" : "Pagina precedente"))
                         Spacer()
                         Image(systemName: axis == .vertical ? "arrow.down" : (rtl ? "arrow.left" : "arrow.right")).font(.caption)
@@ -158,7 +164,6 @@ private struct ReaderChapterView: View {
                             .accessibilityIdentifier("reader-page-counter")
                         Spacer()
                         Button { step(rtl ? -1 : 1) } label: { Image(systemName: axis == .vertical ? "chevron.down" : "chevron.right").frame(width: 44, height: 44) }
-                            .keyboardShortcut(continuous ? nil : KeyboardShortcut(axis == .vertical ? .downArrow : .rightArrow, modifiers: []))
                             .disabled(chapterLoading || loading).accessibilityLabel(L10n.text(rtl ? "Pagina precedente" : "Pagina successiva"))
                     }
                 }.padding(.horizontal, 24).padding(.vertical, 8).background(.ultraThinMaterial)
@@ -194,6 +199,21 @@ private struct ReaderChapterView: View {
                     .accessibilityHint(L10n.text("Salva o sposta il segnalibro alla pagina aperta."))
                     .disabled(loadedPage == nil || loading || model.bookmarkBusy || model.bookmarksLoading)
             }
+            Menu {
+                Button { zoom.zoomIn() } label: { Label(L10n.text("Ingrandisci"), systemImage: "plus.magnifyingglass") }
+                    .disabled(!zoom.canZoomIn)
+                Button { zoom.zoomOut() } label: { Label(L10n.text("Riduci"), systemImage: "minus.magnifyingglass") }
+                    .disabled(!zoom.isZoomed)
+                Button { zoom.reset() } label: { Label(L10n.text("Adatta alla pagina"), systemImage: "arrow.down.right.and.arrow.up.left") }
+                    .disabled(!zoom.isZoomed)
+                Divider()
+                Text(L10n.text("Doppio clic o ⌘ + rotella sul punto da ingrandire"))
+            } label: {
+                Image(systemName: zoom.isZoomed ? "plus.magnifyingglass" : "magnifyingglass")
+            }.accessibilityLabel(L10n.text("Zoom"))
+                .accessibilityValue("\(zoom.percentage)%")
+                .accessibilityIdentifier("reader-zoom-menu")
+                .disabled(book == nil)
             Button { showOptions = true } label: { Image(systemName: "slider.horizontal.3") }
                 .accessibilityLabel(L10n.text("Opzioni di lettura")).disabled(book == nil)
         }
@@ -229,6 +249,10 @@ private struct ReaderChapterView: View {
                 } footer: {
                     if axis == .vertical { Text(L10n.text("In verticale si legge dall’alto in basso. Il verso sinistra/destra si applica solo all’asse orizzontale.")) }
                 }
+                Section(L10n.text("Zoom")) {
+                    Text(L10n.text("Pizzica, fai doppio tocco o doppio clic sul fumetto da leggere. Sul Mac: ⌘ + rotella o trackpad ingrandisce sotto il puntatore, ⌘+ e ⌘− cambiano livello, ⌘0 adatta la pagina. Da ingrandito le frecce scorrono la pagina e, al bordo, passano alla pagina successiva."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section {
                     Text(L10n.text("L’asse automatico è verticale nel continuo e orizzontale a pagine. Modalità e verso automatici seguono il volume. Le scelte restano salvate su questo dispositivo per volume, senza modificare i segnalibri."))
                         .font(.footnote).foregroundStyle(.secondary)
@@ -237,6 +261,37 @@ private struct ReaderChapterView: View {
                 .navigationTitle(L10n.text("Lettura")).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Fine")) { showOptions = false } } }
         }.preferredColorScheme(.dark)
+    }
+    /// Invisible buttons host the keyboard shortcuts so the visible chevrons keep turning pages
+    /// on click, while arrow keys first move a magnified page.
+    @ViewBuilder private var zoomKeyboardShortcuts: some View {
+        ZStack {
+            Button("") { zoom.zoomIn() }.keyboardShortcut("+", modifiers: .command)
+            Button("") { zoom.zoomIn() }.keyboardShortcut("=", modifiers: .command)
+            Button("") { zoom.zoomOut() }.keyboardShortcut("-", modifiers: .command)
+            Button("") { zoom.reset() }.keyboardShortcut("0", modifiers: .command)
+            if book != nil && (!continuous || zoom.isZoomed) {
+                Button("") { arrow(.left) }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("") { arrow(.right) }.keyboardShortcut(.rightArrow, modifiers: [])
+                Button("") { arrow(.up) }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { arrow(.down) }.keyboardShortcut(.downArrow, modifiers: [])
+            }
+        }.frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+    }
+    private func arrow(_ direction: ReaderPanDirection) {
+        if zoom.isZoomed {
+            if zoom.pan(direction) { return }
+            // The continuous strip scrolls on; only a single page turns at its edge.
+            if continuous { return }
+        }
+        guard !continuous else { return }
+        switch (axis, direction) {
+        case (.vertical, .up): step(-1)
+        case (.vertical, .down): step(1)
+        case (.horizontal, .left): step(rtl ? 1 : -1)
+        case (.horizontal, .right): step(rtl ? -1 : 1)
+        default: break
+        }
     }
     private func optionRow(_ title: String, selected: Bool) -> some View {
         HStack {
@@ -335,14 +390,18 @@ struct ZoomPage: UIViewRepresentable {
     let identity: String
     let axis: ReaderAxis
     let rightToLeft: Bool
+    let zoom: ReaderZoom
     let onStep: (Int) -> Void
     func makeUIView(context: Context) -> PageScrollView { PageScrollView() }
     func updateUIView(_ view: PageScrollView, context: Context) {
+        view.zoomBridge = zoom
+        zoom.attach(view)
         view.display(image, identity: identity, axis: axis, rightToLeft: rightToLeft, onStep: onStep)
     }
 }
 
-final class PageScrollView: UIScrollView, UIScrollViewDelegate {
+final class PageScrollView: UIScrollView, UIScrollViewDelegate, ReaderZoomTarget {
+    weak var zoomBridge: ReaderZoom?
     private let pageView = UIImageView()
     private var identity = ""
     private var axis: ReaderAxis = .horizontal
@@ -365,6 +424,11 @@ final class PageScrollView: UIScrollView, UIScrollViewDelegate {
             addGestureRecognizer(swipe)
             panGestureRecognizer.require(toFail: swipe)
         }
+        addGestureRecognizer(ScrollWheelZoomRecognizer { [weak self] delta, point in
+            guard let self else { return }
+            let scale = ReaderZoomSteps.scrolled(Double(self.zoomScale), by: Double(delta), maximum: Double(self.maximumZoomScale))
+            self.setReaderZoom(CGFloat(scale), around: point, animated: false)
+        })
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func display(_ image: UIImage, identity: String, axis: ReaderAxis, rightToLeft: Bool, onStep: @escaping (Int) -> Void) {
@@ -373,6 +437,9 @@ final class PageScrollView: UIScrollView, UIScrollViewDelegate {
         guard self.identity != identity else { return }
         self.identity = identity; pageView.image = image
         previousBounds = .zero; setNeedsLayout()
+        // Every new page starts fitted; the badge must not show the old level.
+        if zoomScale != 1 { zoomScale = 1 }
+        zoomBridge?.report(1, from: self)
     }
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -389,8 +456,42 @@ final class PageScrollView: UIScrollView, UIScrollViewDelegate {
         pageView.center = CGPoint(x: max(contentSize.width, bounds.width) / 2, y: max(contentSize.height, bounds.height) / 2)
     }
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { pageView }
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { centerPage() }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centerPage()
+        zoomBridge?.report(zoomScale, from: self)
+    }
+    var readerZoomScale: CGFloat { zoomScale }
+    var readerMaximumZoom: CGFloat { maximumZoomScale }
+    func setReaderZoom(_ scale: CGFloat, around point: CGPoint?, animated: Bool) {
+        guard pageView.image != nil, bounds.width > 0, bounds.height > 0 else { return }
+        let target = min(max(scale, minimumZoomScale), maximumZoomScale)
+        // Keep the content under the pointer (or the centre) where it is on screen.
+        let anchor = point ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        let inPage = convert(anchor, to: pageView)
+        let size = CGSize(width: bounds.width / target, height: bounds.height / target)
+        let fractionX = (anchor.x - bounds.minX) / bounds.width
+        let fractionY = (anchor.y - bounds.minY) / bounds.height
+        zoom(to: CGRect(x: inPage.x - size.width * fractionX, y: inPage.y - size.height * fractionY,
+                        width: size.width, height: size.height), animated: animated)
+        if !animated { zoomBridge?.report(zoomScale, from: self) }
+    }
+    func panReaderZoom(_ direction: ReaderPanDirection) -> Bool {
+        var offset = contentOffset
+        switch direction {
+        case .up: offset.y -= bounds.height * 0.8
+        case .down: offset.y += bounds.height * 0.8
+        case .left: offset.x -= bounds.width * 0.8
+        case .right: offset.x += bounds.width * 0.8
+        }
+        offset.x = min(max(0, offset.x), max(0, contentSize.width - bounds.width))
+        offset.y = min(max(0, offset.y), max(0, contentSize.height - bounds.height))
+        guard abs(offset.x - contentOffset.x) > 1 || abs(offset.y - contentOffset.y) > 1 else { return false }
+        setContentOffset(offset, animated: true)
+        return true
+    }
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        // ⌘/⌥/⌃ + wheel belongs to the zoom recognizer, not to scrolling.
+        if gestureRecognizer === panGestureRecognizer, ScrollWheelZoomRecognizer.wantsZoom(gestureRecognizer) { return false }
         if let swipe = gestureRecognizer as? UISwipeGestureRecognizer {
             guard zoomScale <= 1.05 else { return false }
             return axis == .vertical ? (swipe.direction == .up || swipe.direction == .down)
@@ -405,11 +506,7 @@ final class PageScrollView: UIScrollView, UIScrollViewDelegate {
         onStep?(forward ? 1 : -1)
     }
     @objc private func zoomTapped(_ sender: UITapGestureRecognizer) {
-        if zoomScale > 1.1 { setZoomScale(1, animated: true) }
-        else {
-            let point = sender.location(in: pageView)
-            let rect = CGRect(x: point.x - bounds.width / 4, y: point.y - bounds.height / 4, width: bounds.width / 2, height: bounds.height / 2)
-            zoom(to: rect, animated: true)
-        }
+        let target = ReaderZoomSteps.doubleTapTarget(from: Double(zoomScale), maximum: Double(maximumZoomScale))
+        setReaderZoom(CGFloat(target), around: sender.location(in: self), animated: true)
     }
 }

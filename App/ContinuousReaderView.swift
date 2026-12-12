@@ -9,6 +9,7 @@ struct ContinuousReaderView: UIViewControllerRepresentable {
     let rightToLeft: Bool
     let requestedPage: Int
     let requestID: Int
+    let zoom: ReaderZoom
     let loadImage: @MainActor (Int) async throws -> UIImage
     let onVisiblePage: @MainActor (Int, Bool) -> Void
     let onBoundary: @MainActor (Bool) -> Void
@@ -20,6 +21,8 @@ struct ContinuousReaderView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: ContinuousReaderController, context: Context) {
+        controller.zoomBridge = zoom
+        zoom.attach(controller)
         controller.configure(bookID: bookID, pageCount: pageCount, axis: axis, rightToLeft: rightToLeft,
                              requestedPage: requestedPage,
                              requestID: requestID, loadImage: loadImage, onVisiblePage: onVisiblePage,
@@ -32,7 +35,7 @@ struct ContinuousReaderView: UIViewControllerRepresentable {
 }
 
 @MainActor
-final class ContinuousReaderController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate {
+final class ContinuousReaderController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, ReaderZoomTarget {
     private struct Anchor {
         let page: Int
         let fraction: CGFloat
@@ -45,7 +48,9 @@ final class ContinuousReaderController: UIViewController, UICollectionViewDataSo
     }
 
     private let pageLayout = ContinuousPageLayout()
-    private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: pageLayout)
+    private lazy var collectionView = ZoomableCollectionView(frame: .zero, collectionViewLayout: pageLayout)
+    weak var zoomBridge: ReaderZoom?
+    private var pinchStart: (zoom: CGFloat, unit: CGPoint)?
     private var bookID: String?
     private var pageCount = 0
     private var axis: ReaderAxis = .vertical
@@ -81,6 +86,17 @@ final class ContinuousReaderController: UIViewController, UICollectionViewDataSo
         // Geometry applies the chosen direction explicitly, independently of the UI language.
         collectionView.semanticContentAttribute = .forceLeftToRight
         view.addSubview(collectionView)
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+        collectionView.addGestureRecognizer(pinch)
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        collectionView.addGestureRecognizer(doubleTap)
+        collectionView.addGestureRecognizer(ScrollWheelZoomRecognizer { [weak self] delta, point in
+            guard let self else { return }
+            let scale = ReaderZoomSteps.scrolled(Double(self.pageLayout.zoom), by: Double(delta),
+                                                 maximum: Double(self.readerMaximumZoom))
+            self.setReaderZoom(CGFloat(scale), around: self.collectionView.convert(point, to: self.view), animated: false)
+        })
         pageLayout.setFlow(axis: axis, rightToLeft: rightToLeft)
         pageLayout.reset(pageCount: pageCount)
     }
@@ -229,6 +245,88 @@ final class ContinuousReaderController: UIViewController, UICollectionViewDataSo
         if offset >= maximum - 1 { dragBoundaries.insert(!reversed) }
     }
 
+    // MARK: Zoom
+
+    var readerZoomScale: CGFloat { pageLayout.zoom }
+    var readerMaximumZoom: CGFloat { 4 }
+
+    /// Offset across the reading direction, kept when jumping or restoring a page.
+    private var crossOffset: CGFloat {
+        axis == .vertical ? collectionView.contentOffset.x : collectionView.contentOffset.y
+    }
+
+    /// `point` is in the controller's view, i.e. the visible viewport.
+    func setReaderZoom(_ scale: CGFloat, around point: CGPoint?, animated: Bool) {
+        guard isViewLoaded, pageLayout.viewportSize.width > 0, pageLayout.zoom > 0 else { return }
+        let anchor = point ?? CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        let offset = collectionView.contentOffset
+        let unit = CGPoint(x: (offset.x + anchor.x) / pageLayout.zoom, y: (offset.y + anchor.y) / pageLayout.zoom)
+        applyZoom(scale, unit: unit, at: anchor)
+    }
+
+    /// Lays the strip out wider (or taller) instead of scaling bitmaps, so pages stay sharp
+    /// and both directions scroll natively. `unit` is the content point at zoom 1 to keep under `anchor`.
+    private func applyZoom(_ scale: CGFloat, unit: CGPoint, at point: CGPoint) {
+        let target = CGFloat(ReaderZoomSteps.clamped(Double(scale), maximum: Double(readerMaximumZoom)))
+        guard !stopped, pendingJump == nil else { return }
+        adjustingLayout = true
+        UIView.performWithoutAnimation {
+            pageLayout.setZoom(target)
+            collectionView.layoutIfNeeded()
+            let size = pageLayout.collectionViewContentSize
+            let bounds = collectionView.bounds.size
+            let x = min(max(0, unit.x * target - point.x), max(0, size.width - bounds.width))
+            let y = min(max(0, unit.y * target - point.y), max(0, size.height - bounds.height))
+            collectionView.setContentOffset(CGPoint(x: x, y: y), animated: false)
+            collectionView.layoutIfNeeded()
+        }
+        adjustingLayout = false
+        anchor = captureAnchor()
+        zoomBridge?.report(target, from: self)
+        scheduleVisibleUpdate()
+    }
+
+    func panReaderZoom(_ direction: ReaderPanDirection) -> Bool {
+        let bounds = collectionView.bounds.size
+        let size = pageLayout.collectionViewContentSize
+        var offset = collectionView.contentOffset
+        switch direction {
+        case .up: offset.y -= bounds.height * 0.8
+        case .down: offset.y += bounds.height * 0.8
+        case .left: offset.x -= bounds.width * 0.8
+        case .right: offset.x += bounds.width * 0.8
+        }
+        offset.x = min(max(0, offset.x), max(0, size.width - bounds.width))
+        offset.y = min(max(0, offset.y), max(0, size.height - bounds.height))
+        let current = collectionView.contentOffset
+        guard abs(offset.x - current.x) > 1 || abs(offset.y - current.y) > 1 else { return false }
+        collectionView.setContentOffset(offset, animated: true)
+        return true
+    }
+
+    @objc private func pinched(_ sender: UIPinchGestureRecognizer) {
+        let location = sender.location(in: view)
+        switch sender.state {
+        case .began:
+            let offset = collectionView.contentOffset
+            pinchStart = (pageLayout.zoom, CGPoint(x: (offset.x + location.x) / pageLayout.zoom,
+                                                  y: (offset.y + location.y) / pageLayout.zoom))
+            // The pinch also pans by following the fingers; scrolling must not fight it.
+            collectionView.panGestureRecognizer.isEnabled = false
+            collectionView.panGestureRecognizer.isEnabled = true
+        case .changed:
+            guard let start = pinchStart else { return }
+            applyZoom(start.zoom * sender.scale, unit: start.unit, at: location)
+        default:
+            pinchStart = nil
+        }
+    }
+
+    @objc private func doubleTapped(_ sender: UITapGestureRecognizer) {
+        let target = ReaderZoomSteps.doubleTapTarget(from: Double(pageLayout.zoom), maximum: Double(readerMaximumZoom))
+        setReaderZoom(CGFloat(target), around: sender.location(in: view), animated: true)
+    }
+
     private func scheduleVisibleUpdate() {
         guard !stopped, !updateScheduled else { return }
         updateScheduled = true
@@ -351,7 +449,7 @@ final class ContinuousReaderController: UIViewController, UICollectionViewDataSo
         collectionView.layoutIfNeeded()
         guard let position = pageLayout.position(for: page) else { return }
         adjustingLayout = true
-        collectionView.setContentOffset(pageLayout.contentOffset(for: position), animated: false)
+        collectionView.setContentOffset(pageLayout.contentOffset(for: position, cross: crossOffset), animated: false)
         collectionView.layoutIfNeeded()
         pendingJump = nil
         anchor = captureAnchor()
@@ -393,7 +491,7 @@ final class ContinuousReaderController: UIViewController, UICollectionViewDataSo
             // The extra point avoids boundary rounding in the RTL conversion.
             withinPage = min(withinPage, max(0, length - minimumVisibleLength(for: frame) - 1))
         }
-        collectionView.setContentOffset(pageLayout.contentOffset(for: position + withinPage), animated: false)
+        collectionView.setContentOffset(pageLayout.contentOffset(for: position + withinPage, cross: crossOffset), animated: false)
         self.anchor = captureAnchor()
     }
 }
@@ -411,6 +509,13 @@ private final class ContinuousPageLayout: UICollectionViewLayout {
     private var frames: [CGRect] = []
     private var contentSize = CGSize.zero
     private var needsPreparation = true
+    private(set) var zoom: CGFloat = 1
+
+    func setZoom(_ value: CGFloat) {
+        guard zoom != value, value > 0 else { return }
+        zoom = value
+        invalidateLayout()
+    }
 
     func reset(pageCount: Int) {
         self.pageCount = pageCount
@@ -457,15 +562,18 @@ private final class ContinuousPageLayout: UICollectionViewLayout {
         frames.removeAll(keepingCapacity: true)
         positions.removeAll(keepingCapacity: true)
         var position: CGFloat = 0
+        // Zoom widens the strip across the reading direction; lengths follow the page ratio.
+        let width = viewportSize.width * zoom
+        let height = viewportSize.height * zoom
         for page in 0..<pageCount {
             let ratio = aspectRatios[page] ?? 1.5
-            let naturalLength = axis == .vertical ? viewportSize.width * ratio : viewportSize.height / ratio
+            let naturalLength = axis == .vertical ? width * ratio : height / ratio
             let pageLength = max(minimumLengths[page] ?? 1, naturalLength)
             positions.append(position)
             if axis == .vertical {
-                frames.append(CGRect(x: 0, y: position, width: viewportSize.width, height: pageLength))
+                frames.append(CGRect(x: 0, y: position, width: width, height: pageLength))
             } else {
-                frames.append(CGRect(x: position, y: 0, width: pageLength, height: viewportSize.height))
+                frames.append(CGRect(x: position, y: 0, width: pageLength, height: height))
             }
             position += pageLength
         }
@@ -473,9 +581,9 @@ private final class ContinuousPageLayout: UICollectionViewLayout {
         let viewportLength = axis == .vertical ? viewportSize.height : viewportSize.width
         let contentLength = max(position, (positions.last ?? 0) + viewportLength)
         if axis == .vertical {
-            contentSize = CGSize(width: viewportSize.width, height: contentLength)
+            contentSize = CGSize(width: width, height: contentLength)
         } else {
-            contentSize = CGSize(width: contentLength, height: viewportSize.height)
+            contentSize = CGSize(width: contentLength, height: height)
             if rightToLeft {
                 for page in frames.indices {
                     frames[page].origin.x = contentLength - positions[page] - frames[page].width
@@ -508,14 +616,18 @@ private final class ContinuousPageLayout: UICollectionViewLayout {
         return positions.indices.contains(page) ? positions[page] : nil
     }
 
-    func contentOffset(for position: CGFloat) -> CGPoint {
+    func contentOffset(for position: CGFloat, cross: CGFloat = 0) -> CGPoint {
         prepare()
         let maximum = axis == .vertical
             ? max(0, contentSize.height - viewportSize.height)
             : max(0, contentSize.width - viewportSize.width)
+        let crossMaximum = axis == .vertical
+            ? max(0, contentSize.width - viewportSize.width)
+            : max(0, contentSize.height - viewportSize.height)
         let logical = min(maximum, max(0, position))
-        if axis == .vertical { return CGPoint(x: 0, y: logical) }
-        return CGPoint(x: rightToLeft ? maximum - logical : logical, y: 0)
+        let across = min(crossMaximum, max(0, cross))
+        if axis == .vertical { return CGPoint(x: across, y: logical) }
+        return CGPoint(x: rightToLeft ? maximum - logical : logical, y: across)
     }
 
     func page(at position: CGFloat) -> Int? {
@@ -678,4 +790,12 @@ private final class ContinuousPageCell: UICollectionViewCell {
     }
 
     @objc private func retryTapped() { retry?() }
+}
+
+/// ⌘/⌥/⌃ + wheel zooms instead of scrolling the strip.
+private final class ZoomableCollectionView: UICollectionView {
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer, ScrollWheelZoomRecognizer.wantsZoom(gestureRecognizer) { return false }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
 }

@@ -349,6 +349,13 @@ public enum L10n {
         "Immagine non valida.": "Invalid image.",
         "Pagina %d del libro": "Book page %d",
         "Riprova pagina %d": "Retry page %d",
-        "Impossibile caricare pagina %d.\n%@": "Unable to load page %d.\n%@"
+        "Impossibile caricare pagina %d.\n%@": "Unable to load page %d.\n%@",
+        "Zoom": "Zoom",
+        "Ingrandisci": "Zoom in",
+        "Riduci": "Zoom out",
+        "Adatta": "Fit",
+        "Adatta alla pagina": "Fit to page",
+        "Doppio clic o ⌘ + rotella sul punto da ingrandire": "Double-click or ⌘ + scroll on the spot to magnify",
+        "Pizzica, fai doppio tocco o doppio clic sul fumetto da leggere. Sul Mac: ⌘ + rotella o trackpad ingrandisce sotto il puntatore, ⌘+ e ⌘− cambiano livello, ⌘0 adatta la pagina. Da ingrandito le frecce scorrono la pagina e, al bordo, passano alla pagina successiva.": "Pinch, double-tap or double-click the speech bubble you want to read. On Mac: ⌘ + mouse wheel or trackpad zooms under the pointer, ⌘+ and ⌘− change the level, ⌘0 fits the page. While zoomed, the arrow keys move around the page and, at its edge, turn to the next page."
     ]
 }
