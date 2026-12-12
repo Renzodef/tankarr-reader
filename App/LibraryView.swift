@@ -198,6 +198,14 @@ struct LibraryView: View {
                 }.accessibilityValue(L10n.text(showFollowed ? "Attiva" : "Disattiva"))
                     .accessibilityIdentifier("followed-series-filter")
             }
+            if model.canAutoFollow && !model.offlineMode {
+                Toggle(isOn: Binding(get: { model.autoFollowEnabled },
+                                     set: { value in Task { await model.setAutoFollow(value) } })) {
+                    Label(L10n.text("Segui in automatico"), systemImage: "bell.badge")
+                }.accessibilityIdentifier("auto-follow")
+                    .accessibilityHint(L10n.text("Con le notifiche attive segue le serie non concluse e smette quando una serie si conclude."))
+                if let notice = model.autoFollowNotice { Text(notice) }
+            }
             if model.canBrowse {
                 Button {
                     Task { if model.offlineMode { await model.reconnect() } else { await model.useOffline() } }

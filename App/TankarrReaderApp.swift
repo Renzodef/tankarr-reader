@@ -110,6 +110,10 @@ final class AppModel: ObservableObject {
     @Published var followedSeries: Set<String> = []
     @Published var followingBusy: Set<String> = []
     @Published var followingError: String?
+    /// Automatic following of unfinished series, per account on this device.
+    @Published var autoFollowEnabled = false
+    @Published var autoFollowNotice: String?
+    var autoFollowRunning = false
     @Published var pendingPushSeriesID: String?
     /// A book link handed over by Safari's "Open in app" banner, opened once the library is ready.
     @Published var pendingLink: ReaderLink?
@@ -165,7 +169,10 @@ final class AppModel: ObservableObject {
         let seriesChanged = library.map(\.id) != items.map(\.id)
         if artworkChanged || seriesChanged { stopCoverWarmup() }
         coverVersions = changed
-        if library != items { library = items }
+        if library != items {
+            library = items
+            if autoFollowEnabled { Task { await reconcileAutoFollow() } }
+        }
         if artworkChanged { coverRevision = UUID() }
         warmCovers()
     }
