@@ -123,6 +123,34 @@ final class ReaderUITests: XCTestCase {
         return inline.exists ? inline : app.searchFields.firstMatch
     }
 
+    func testLibrarySortByDateAndReverseTitlePersists() {
+        func select(_ label: String) {
+            tapLibraryAction("library-sort")
+            let option = app.buttons[label]
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            option.tap()
+        }
+        func assertFirst(_ title: String) {
+            let first = app.staticTexts[title].firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 10))
+            for other in ["Segnali dal faro", "Atlante delle nuvole", "Il giardino sospeso"] where other != title {
+                let next = app.staticTexts[other].firstMatch
+                XCTAssertTrue(next.waitForExistence(timeout: 5))
+                XCTAssertTrue(first.frame.minY < next.frame.minY ||
+                    (first.frame.minY == next.frame.minY && first.frame.minX < next.frame.minX))
+            }
+        }
+        select("Recently added")
+        assertFirst("Il giardino sospeso")
+        select("Title Z–A")
+        assertFirst("Segnali dal faro")
+        app.terminate()
+        app.launch()
+        assertFirst("Segnali dal faro")
+        select("Title A–Z")
+        assertFirst("Atlante delle nuvole")
+    }
+
     func testLibraryActionsCanOpenConnectionWithoutToolbarOverflow() {
         let actions = app.buttons["library-actions"]
         XCTAssertTrue(actions.isHittable)

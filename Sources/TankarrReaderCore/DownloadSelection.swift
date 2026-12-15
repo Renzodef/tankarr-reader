@@ -19,9 +19,18 @@ public enum DownloadSelection {
 }
 
 public enum OfflineLibrary {
-    public static func series(_ downloads: [OfflineDownload]) -> [LibrarySeries] {
+    public static func series(_ downloads: [OfflineDownload], catalogue: [LibrarySeries] = []) -> [LibrarySeries] {
+        let current = Dictionary(catalogue.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
-        return downloads.filter { $0.complete && seen.insert($0.series.id).inserted }.map(\.series)
+        return downloads.filter { $0.complete && seen.insert($0.series.id).inserted }.map { item in
+            var series = item.series
+            if let cached = current[series.id] {
+                series.addedAtMicros = cached.addedAtMicros ?? series.addedAtMicros
+                series.sortYear = cached.sortYear ?? series.sortYear
+                series.sortAuthor = cached.sortAuthor ?? series.sortAuthor
+            }
+            return series
+        }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 

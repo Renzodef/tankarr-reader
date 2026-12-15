@@ -18,6 +18,17 @@ final class OfflineDownloadsTests: XCTestCase {
             fetchPage: { Data("page-\($0)".utf8) }, progress: { _ in })
     }
 
+    func testOfflineLibraryUsesCachedOrderingMetadataOnlyForDownloadedSeries() async throws {
+        let done = try await download(store())
+        var updated = series
+        updated.sortYear = 1985
+        updated.addedAtMicros = 123456
+        updated.sortAuthor = "Writer"
+        let offline = OfflineLibrary.series([done], catalogue: [DemoCatalog.series[1], updated])
+        XCTAssertEqual(offline, [updated])
+        XCTAssertEqual(OfflineLibrary.series([done]), [series])
+    }
+
     func testCompleteDownloadSurvivesRelaunchAndReadsEveryPageWithoutNetwork() async throws {
         let done = try await download(store())
         XCTAssertTrue(done.complete)

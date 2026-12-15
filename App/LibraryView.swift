@@ -19,6 +19,7 @@ struct LibraryView: View {
         let id: String
         let page: Int?
     }
+    @AppStorage("librarySort") private var librarySort: LibrarySort = .titleAscending
     @AppStorage("libraryStatusFilter") private var statusFilterValue = SeriesStatusFilter.all.rawValue
     @AppStorage("libraryLanguageFilter") private var languageFilter = ""
     @AppStorage("libraryCategoryFilter") private var categoryFilterValue = SeriesCategory.all.rawValue
@@ -38,7 +39,7 @@ struct LibraryView: View {
         let candidates = categoryBase.filter(categoryFilter.matches)
         let statusOptions = SeriesStatusFilter.available(in: candidates)
         let statusFilter = SeriesStatusFilter.resolved(statusFilterValue, in: statusOptions)
-        let filtered = candidates.filter(statusFilter.matches)
+        let filtered = librarySort.arrange(candidates.filter(statusFilter.matches))
         let staleStatus = model.canBrowse && !model.isLibrarySyncing && statusFilter.rawValue != statusFilterValue
         let staleCategory = model.canBrowse && !model.isLibrarySyncing && categoryFilter.rawValue != categoryFilterValue
         NavigationStack(path: $path) {
@@ -80,6 +81,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            .id(librarySort)
             .navigationTitle("Tankarr")
             .modifier(LibrarySearch(text: $search))
             .scrollBounceBehavior(.always, axes: .vertical)
@@ -158,6 +160,17 @@ struct LibraryView: View {
     private func libraryActions(statusOptions: [SeriesStatusFilter], statusFilter: SeriesStatusFilter,
                                 categoryOptions: [SeriesCategory], categoryFilter: SeriesCategory) -> some View {
         Menu {
+            if model.canBrowse {
+                Menu {
+                    Picker(L10n.text("Ordina per"), selection: $librarySort) {
+                        ForEach(LibrarySort.allCases) { order in
+                            Text(order.title).tag(order)
+                        }
+                    }
+                } label: {
+                    Label(L10n.text("Ordina per"), systemImage: "arrow.up.arrow.down")
+                }.accessibilityValue(librarySort.title).accessibilityIdentifier("library-sort")
+            }
             if model.canBrowse && categoryOptions.count > 2 {
                 Menu {
                     Picker(L10n.text("Categoria della serie"), selection: Binding(
@@ -347,10 +360,11 @@ private struct LibrarySeriesGrid: View {
 
 private struct AuthorSeriesView: View {
     let author: String
+    @AppStorage("librarySort") private var librarySort: LibrarySort = .titleAscending
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let series = model.visibleLibrary.filter { $0.hasAuthor(author) }
+        let series = librarySort.arrange(model.visibleLibrary.filter { $0.hasAuthor(author) })
         ScrollView {
             if series.isEmpty {
                 ContentUnavailableView(L10n.text("Nessuna serie di questo autore"), systemImage: "books.vertical")

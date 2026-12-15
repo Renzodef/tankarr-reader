@@ -159,6 +159,9 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     public var aliases: [String]? = nil
     /// Kind of work (manga, manhwa, manhua, comic, novel), see `SeriesCategory`. Older servers omit it.
     public var category: String? = nil
+    public var addedAtMicros: Int64?
+    public var sortYear: Int?
+    public var sortAuthor: String?
 
     public var publicationStatus: SeriesStatusFilter {
         SeriesStatusFilter(rawValue: (status ?? "").lowercased()).flatMap { $0 == .all ? nil : $0 } ?? .unknown
@@ -186,7 +189,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
 
     public init(id: String, title: String, description: String, authors: [String], language: String,
                 booksCount: Int, coverPath: String, catalogueLinks: [CatalogueLink]? = nil, status: String? = nil,
-                aliases: [String]? = nil, category: String? = nil) {
+                aliases: [String]? = nil, category: String? = nil, addedAtMicros: Int64? = nil,
+                sortYear: Int? = nil, sortAuthor: String? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -198,6 +202,9 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         self.status = status
         self.aliases = aliases
         self.category = category
+        self.addedAtMicros = addedAtMicros
+        self.sortYear = sortYear
+        self.sortAuthor = sortAuthor
     }
 }
 

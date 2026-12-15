@@ -479,7 +479,7 @@ final class AppModel: ObservableObject {
         return OfflineAccount(instance: instance, username: profile.username)
     }
     private var downloadedSeries: [LibrarySeries] {
-        OfflineLibrary.series(downloads.items)
+        OfflineLibrary.series(downloads.items, catalogue: library)
     }
     func useOffline(automatic: Bool = false) async {
         guard !switchingOffline else { return }

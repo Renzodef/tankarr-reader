@@ -70,6 +70,19 @@ set before 1.0.1 and the languages in imported files remain valid. Connection,
 bookmarks, downloads and reading options are not changed. Titles, books and
 demo stories keep the language of the content.
 
+## Library order
+
+Open **Library options → Sort by** to order series by title, author, year or date
+added in either direction. **Recently added** uses the date you added the series
+to Tankarr. Downloading a chapter or refreshing the catalogue keeps that date.
+The choice stays on this device and also applies to filtered results and author
+pages. Book order inside a series is independent.
+
+For date and year sorting, the gateway supplies optional `added_at_micros` (Unix
+microseconds), `sort_year` and `sort_author` fields in `/v1/library`. Missing
+values sort last. Older downloads can use these fields from the last synced
+catalogue without downloading the books again.
+
 ## Followed series
 
 **Follow series** in the series page enables notifications for new chapters of
