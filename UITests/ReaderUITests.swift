@@ -142,6 +142,8 @@ final class ReaderUITests: XCTestCase {
         }
         select("Recently added")
         assertFirst("Il giardino sospeso")
+        select("Recently updated")
+        assertFirst("Segnali dal faro")
         select("Title Z–A")
         assertFirst("Segnali dal faro")
         app.terminate()

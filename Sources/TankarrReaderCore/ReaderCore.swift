@@ -160,6 +160,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     /// Kind of work (manga, manhwa, manhua, comic, novel), see `SeriesCategory`. Older servers omit it.
     public var category: String? = nil
     public var addedAtMicros: Int64?
+    public var lastUpdateMicros: Int64?
+    public var lastUpdateEstimated: Bool?
     public var sortYear: Int?
     public var sortAuthor: String?
 
@@ -190,7 +192,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     public init(id: String, title: String, description: String, authors: [String], language: String,
                 booksCount: Int, coverPath: String, catalogueLinks: [CatalogueLink]? = nil, status: String? = nil,
                 aliases: [String]? = nil, category: String? = nil, addedAtMicros: Int64? = nil,
-                sortYear: Int? = nil, sortAuthor: String? = nil) {
+                sortYear: Int? = nil, sortAuthor: String? = nil, lastUpdateMicros: Int64? = nil,
+                lastUpdateEstimated: Bool? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -205,6 +208,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         self.addedAtMicros = addedAtMicros
         self.sortYear = sortYear
         self.sortAuthor = sortAuthor
+        self.lastUpdateMicros = lastUpdateMicros
+        self.lastUpdateEstimated = lastUpdateEstimated
     }
 }
 
@@ -330,14 +335,19 @@ public struct LibraryBook: Codable, Identifiable, Hashable, Sendable {
     public let chapter: String
     public let unit: String
     public let language: String
+    public var libraryAddedAtMicros: Int64?
+    public var libraryAddedEstimated: Bool?
 
-    public init(id: String, label: String, title: String, volume: String, chapter: String, unit: String, language: String) {
+    public init(id: String, label: String, title: String, volume: String, chapter: String, unit: String, language: String,
+                libraryAddedAtMicros: Int64? = nil, libraryAddedEstimated: Bool? = nil) {
         self.id = id; self.label = label; self.title = title; self.volume = volume
         self.chapter = chapter; self.unit = unit; self.language = language
+        self.libraryAddedAtMicros = libraryAddedAtMicros
+        self.libraryAddedEstimated = libraryAddedEstimated
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, label, title, volume, chapter, unit, language
+        case id, label, title, volume, chapter, unit, language, libraryAddedAtMicros, libraryAddedEstimated
     }
 
     public init(from decoder: Decoder) throws {
@@ -351,6 +361,8 @@ public struct LibraryBook: Codable, Identifiable, Hashable, Sendable {
         chapter = try values.decodeIfPresent(String.self, forKey: .chapter) ?? ""
         unit = try values.decode(String.self, forKey: .unit)
         language = try values.decode(String.self, forKey: .language)
+        libraryAddedAtMicros = try values.decodeIfPresent(Int64.self, forKey: .libraryAddedAtMicros)
+        libraryAddedEstimated = try values.decodeIfPresent(Bool.self, forKey: .libraryAddedEstimated)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -362,6 +374,8 @@ public struct LibraryBook: Codable, Identifiable, Hashable, Sendable {
         try container.encode(chapter, forKey: .chapter)
         try container.encode(unit, forKey: .unit)
         try container.encode(language, forKey: .language)
+        try container.encodeIfPresent(libraryAddedAtMicros, forKey: .libraryAddedAtMicros)
+        try container.encodeIfPresent(libraryAddedEstimated, forKey: .libraryAddedEstimated)
     }
 }
 public struct ReaderBook: Codable, Sendable {

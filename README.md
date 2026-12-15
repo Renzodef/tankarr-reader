@@ -72,11 +72,18 @@ demo stories keep the language of the content.
 
 ## Library order
 
-Open **Library options → Sort by** to order series by title, author, year or date
-added in either direction. **Recently added** uses the date you added the series
+Open **Library options → Sort by** to order series by title, author, year, date
+added or latest library update in either direction. **Recently added** uses the date you added the series
 to Tankarr. Downloading a chapter or refreshing the catalogue keeps that date.
 The choice stays on this device and also applies to filtered results and author
 pages. Book order inside a series is independent.
+
+**Recently updated** follows the latest chapter or book acquired in the selected
+language. Series cards display the selected date. Each chapter and book displays
+its own arrival date. Historical estimates are labelled and missing dates stay
+unknown. The gateway provides optional `last_update_micros` and
+`last_update_estimated` on series and `library_added_at_micros` and
+`library_added_estimated` on books.
 
 For date and year sorting, the gateway supplies optional `added_at_micros` (Unix
 microseconds), `sort_year` and `sort_author` fields in `/v1/library`. Missing

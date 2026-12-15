@@ -2,6 +2,7 @@ import Foundation
 
 public enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
     case titleAscending, titleDescending, addedDescending, addedAscending
+    case updatedDescending, updatedAscending
     case authorAscending, authorDescending, yearDescending, yearAscending
 
     public var id: String { rawValue }
@@ -10,6 +11,8 @@ public enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .titleAscending: L10n.text("Titolo A–Z")
         case .titleDescending: L10n.text("Titolo Z–A")
+        case .updatedDescending: L10n.text("Ultime aggiornate")
+        case .updatedAscending: L10n.text("Aggiornate meno di recente")
         case .addedDescending: L10n.text("Ultime aggiunte")
         case .addedAscending: L10n.text("Prime aggiunte")
         case .authorAscending: L10n.text("Autore A–Z")
@@ -21,7 +24,7 @@ public enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
 
     private var descending: Bool {
         switch self {
-        case .titleDescending, .addedDescending, .authorDescending, .yearDescending: true
+        case .titleDescending, .addedDescending, .updatedDescending, .authorDescending, .yearDescending: true
         default: false
         }
     }
@@ -55,6 +58,7 @@ public enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .titleAscending, .titleDescending: return items.sorted(by: titleFirst)
         case .authorAscending, .authorDescending: return sorted({ $0.sortAuthor ?? $0.authorNames.first }, by: compare)
+        case .updatedAscending, .updatedDescending: return sorted(\.lastUpdateMicros, by: numeric)
         case .addedAscending, .addedDescending: return sorted(\.addedAtMicros, by: numeric)
         case .yearAscending, .yearDescending: return sorted(\.sortYear, by: numeric)
         }

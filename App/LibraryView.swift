@@ -313,7 +313,28 @@ private struct LibrarySearch: ViewModifier {
     }
 }
 
+private struct LibraryDate: View {
+    let micros: Int64?
+    var estimated: Bool? = nil
+    var update = false
+
+    private var label: String {
+        guard let micros else {
+            return L10n.text(update ? "Data di aggiornamento non disponibile" : "Data di ingresso non disponibile")
+        }
+        let date = Date(timeIntervalSince1970: Double(micros) / 1_000_000)
+        let stamp = date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale))
+        let text = L10n.format(update ? "Aggiornamento del %@" : "In libreria dal %@", stamp)
+        return estimated == true ? L10n.format("%@ (stima)", text) : text
+    }
+
+    var body: some View {
+        Text(label).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+    }
+}
+
 private struct LibrarySeriesGrid: View {
+    @AppStorage("librarySort") private var librarySort: LibrarySort = .titleAscending
     let series: [LibrarySeries]
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var downloads: DownloadManager
@@ -348,6 +369,11 @@ private struct LibrarySeriesGrid: View {
                                 }
                             }
                         Text(entry.title).font(.headline).lineLimit(2, reservesSpace: true).foregroundStyle(.primary)
+                        if librarySort == .updatedAscending || librarySort == .updatedDescending {
+                            LibraryDate(micros: entry.lastUpdateMicros, estimated: entry.lastUpdateEstimated, update: true)
+                        } else if librarySort == .addedAscending || librarySort == .addedDescending {
+                            LibraryDate(micros: entry.addedAtMicros)
+                        }
                         Text(L10n.format(model.offlineMode ? "%d file scaricati" : "%d file disponibili",
                             model.offlineMode ? downloads.completedCounts[entry.id, default: 0] : entry.booksCount))
                             .font(.caption).foregroundStyle(.secondary)
@@ -607,6 +633,7 @@ struct SeriesView: View {
                                     Image(systemName: model.position(book.id) > 0 ? "book.pages" : "book.closed").foregroundStyle(.orange)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(book.label).foregroundStyle(.primary)
+                                        LibraryDate(micros: book.libraryAddedAtMicros, estimated: book.libraryAddedEstimated)
                                         if let subtitle = book.listSubtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                                     }
                                     Spacer()

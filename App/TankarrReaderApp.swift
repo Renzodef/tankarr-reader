@@ -804,7 +804,12 @@ final class AppModel: ObservableObject {
     func books(for series: String) async throws -> [LibraryBook] {
         if isDemo && !offlineMode { return try DemoCatalog.books(for: series) }
         guard !offlineMode, let api else {
-            return await savedBooks(for: series) ?? OfflineLibrary.books(seriesID: series, downloads: downloads.items)
+            if let cached = await savedBooks(for: series) { return cached }
+            var catalogue: [LibraryBook] = []
+            if let account = downloads.account {
+                catalogue = await recalled([LibraryBook].self, key: "series-\(series)", account: account) ?? []
+            }
+            return OfflineLibrary.books(seriesID: series, downloads: downloads.items, catalogue: catalogue)
         }
         let generation = await localStorage.generation()
         do {

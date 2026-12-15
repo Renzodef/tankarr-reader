@@ -26,6 +26,10 @@ public enum OfflineLibrary {
             var series = item.series
             if let cached = current[series.id] {
                 series.addedAtMicros = cached.addedAtMicros ?? series.addedAtMicros
+                if let update = cached.lastUpdateMicros {
+                    series.lastUpdateMicros = update
+                    series.lastUpdateEstimated = cached.lastUpdateEstimated
+                }
                 series.sortYear = cached.sortYear ?? series.sortYear
                 series.sortAuthor = cached.sortAuthor ?? series.sortAuthor
             }
@@ -34,8 +38,16 @@ public enum OfflineLibrary {
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
-    public static func books(seriesID: String, downloads: [OfflineDownload]) -> [LibraryBook] {
-        downloads.filter { $0.complete && $0.series.id == seriesID }.map(\.listing)
+    public static func books(seriesID: String, downloads: [OfflineDownload], catalogue: [LibraryBook] = []) -> [LibraryBook] {
+        let saved = Dictionary(catalogue.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return downloads.filter { $0.complete && $0.series.id == seriesID }.map { item in
+            var book = item.listing
+            if let cached = saved[book.id], let date = cached.libraryAddedAtMicros {
+                book.libraryAddedAtMicros = date
+                book.libraryAddedEstimated = cached.libraryAddedEstimated
+            }
+            return book
+        }
             .sorted {
                 let comparison = $0.label.localizedStandardCompare($1.label)
                 return comparison == .orderedSame ? $0.id < $1.id : comparison == .orderedAscending
