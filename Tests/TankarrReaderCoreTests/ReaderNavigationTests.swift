@@ -7,6 +7,21 @@ final class ReaderNavigationTests: XCTestCase {
         ReaderBook(id: "second", seriesTitle: "Series", title: "Chapter 2", pageCount: 8,
                    direction: "rtl", mode: "manga", previousId: previous, nextId: next, seriesId: "series")
     }
+    func testVolumeChapterMarkersSurviveOfflineRoundTrip() throws {
+        let data = Data(#"{"id":"a","series_title":"Series","title":"Volume 2","direction":"rtl","mode":"manga","page_count":40,"chapter_markers":[{"number":"7","page_index":2},{"number":"8.5","page_index":21}]}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var item = try decoder.decode(ReaderBook.self, from: data)
+        XCTAssertNil(item.chapter(at: 0))
+        XCTAssertEqual(item.chapter(at: 20)?.number, "7")
+        XCTAssertEqual(item.chapter(at: 21)?.number, "8.5")
+        let saved = try JSONDecoder().decode(ReaderBook.self, from: JSONEncoder().encode(item))
+        XCTAssertEqual(saved.sections, item.sections)
+        item.chapterMarkers = [ChapterMarker(number: "9", pageIndex: 40)]
+        XCTAssertTrue(item.sections.isEmpty)
+        XCTAssertTrue(book().sections.isEmpty)
+    }
+
     func testCrossingChapterStartsNextAtFirstAndPreviousAtLast() {
         XCTAssertEqual(ReaderNavigation.step(book: book(), page: 7, forward: true, offline: false, downloaded: []),
                        .chapter("third", lastPage: false))

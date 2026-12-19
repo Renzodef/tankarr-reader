@@ -132,6 +132,30 @@ private struct ReaderChapterView: View {
                             .font(.caption).foregroundStyle(.secondary)
                             .accessibilityIdentifier("bookmark-sync-pending")
                     }
+                    if !book.sections.isEmpty {
+                        Menu {
+                            ForEach(book.sections, id: \.pageIndex) { marker in
+                                Button {
+                                    navigate(to: marker.pageIndex)
+                                } label: {
+                                    let title = "Cap. \(marker.number) · \(L10n.text("Pagina")) \(marker.pageIndex + 1)"
+                                    if marker == book.chapter(at: page) {
+                                        Label(title, systemImage: "checkmark")
+                                    } else {
+                                        Text(title)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label(book.chapter(at: page).map { "Cap. \($0.number)" } ?? L10n.text("Capitoli"),
+                                  systemImage: "list.bullet")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 32)
+                        }
+                        .accessibilityLabel(L10n.text("Capitoli"))
+                        .accessibilityIdentifier("reader-chapter-menu")
+                        .disabled(chapterLoading)
+                    }
                     // Keep the thumb clear of the iPad window resize corner.
                     if book.pageCount > 1 {
                         Slider(value: Binding(get: { Double(page) }, set: { navigate(to: Int($0)) }), in: 0...Double(book.pageCount - 1), step: 1)

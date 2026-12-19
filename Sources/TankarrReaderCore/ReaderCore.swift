@@ -378,7 +378,27 @@ public struct LibraryBook: Codable, Identifiable, Hashable, Sendable {
         try container.encodeIfPresent(libraryAddedEstimated, forKey: .libraryAddedEstimated)
     }
 }
+public struct ChapterMarker: Codable, Sendable, Equatable {
+    public let number: String
+    public let pageIndex: Int
+}
+
 public struct ReaderBook: Codable, Sendable {
+    public var chapterMarkers: [ChapterMarker]? = nil
+    public var sections: [ChapterMarker] {
+        guard let markers = chapterMarkers, markers.count <= min(pageCount, 10000) else { return [] }
+        var previous = -1
+        for marker in markers {
+            guard marker.pageIndex > previous, marker.pageIndex < pageCount,
+                  !marker.number.isEmpty, marker.number.count <= 32 else { return [] }
+            previous = marker.pageIndex
+        }
+        return markers
+    }
+    public func chapter(at page: Int) -> ChapterMarker? {
+        sections.last { $0.pageIndex <= page }
+    }
+
     public let id: String
     public let seriesTitle: String
     public let title: String
