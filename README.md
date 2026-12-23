@@ -90,6 +90,17 @@ microseconds), `sort_year` and `sort_author` fields in `/v1/library`. Missing
 values sort last. Older downloads can use these fields from the last synced
 catalogue without downloading the books again.
 
+## Missing books and series waiting for the ending
+
+Covers mark series with gaps (**3 missing**) and series that Tankarr downloads only
+once they are completed (**Waiting**), apart from category and publication status.
+**Library options → Availability** filters by these states. **Waiting for the ending**,
+at the top of the library, lists the waiting series, including those with no files yet.
+
+The gateway provides optional `missing_count`, `missing_unit` and
+`awaiting_completion` fields in `/v1/library`. Older servers omit them and the
+labels stay hidden.
+
 ## Followed series
 
 **Follow series** in the series page enables notifications for new chapters of

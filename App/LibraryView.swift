@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 private enum LibraryDestination: Hashable {
     case series(LibrarySeries)
     case author(String)
+    case awaiting
 }
 
 struct LibraryView: View {
@@ -23,6 +24,7 @@ struct LibraryView: View {
     @AppStorage("libraryStatusFilter") private var statusFilterValue = SeriesStatusFilter.all.rawValue
     @AppStorage("libraryLanguageFilter") private var languageFilter = ""
     @AppStorage("libraryCategoryFilter") private var categoryFilterValue = SeriesCategory.all.rawValue
+    @AppStorage("libraryAvailabilityFilter") private var availabilityFilterValue = SeriesAvailability.all.rawValue
     private var languageOptions: [LibraryLanguageOption] { LibraryLanguage.available(in: model.visibleLibrary, selected: languageFilter) }
     private var showsLanguageFilter: Bool { LibraryLanguage.isUseful(for: model.visibleLibrary, selected: languageFilter) }
     private var categoryCandidates: [LibrarySeries] {
@@ -33,7 +35,10 @@ struct LibraryView: View {
         }
     }
     var body: some View {
-        let categoryBase = categoryCandidates
+        let availabilityBase = categoryCandidates
+        let availabilityOptions = SeriesAvailability.available(in: availabilityBase)
+        let availabilityFilter = SeriesAvailability.resolved(availabilityFilterValue, in: availabilityOptions)
+        let categoryBase = availabilityBase.filter(availabilityFilter.matches)
         let categoryOptions = SeriesCategory.available(in: categoryBase)
         let categoryFilter = SeriesCategory.resolved(categoryFilterValue, in: categoryOptions)
         let candidates = categoryBase.filter(categoryFilter.matches)
@@ -41,6 +46,7 @@ struct LibraryView: View {
         let statusFilter = SeriesStatusFilter.resolved(statusFilterValue, in: statusOptions)
         let filtered = librarySort.arrange(candidates.filter(statusFilter.matches))
         let staleStatus = model.canBrowse && !model.isLibrarySyncing && statusFilter.rawValue != statusFilterValue
+        let staleAvailability = model.canBrowse && !model.isLibrarySyncing && availabilityFilter.rawValue != availabilityFilterValue
         let staleCategory = model.canBrowse && !model.isLibrarySyncing && categoryFilter.rawValue != categoryFilterValue
         NavigationStack(path: $path) {
             ScrollView {
@@ -56,6 +62,10 @@ struct LibraryView: View {
                     Button(L10n.text("Configura connessione")) { model.showConnection = true }.buttonStyle(.borderedProminent)
                     Button(L10n.text("Esplora la demo")) { Task { await model.startDemo() } }.padding(.top, 8)
                 } else {
+                    let waiting = model.visibleLibrary.filter(\.waitsForCompletion).count
+                    if waiting > 0 && search.isEmpty && !showFollowed {
+                        AwaitingSeriesRow(count: waiting)
+                    }
                     LibrarySeriesGrid(series: filtered)
                     if filtered.isEmpty {
                         if showFollowed && model.offlineMode {
@@ -90,6 +100,7 @@ struct LibraryView: View {
                 switch destination {
                 case .series(let series): SeriesView(series: series)
                 case .author(let name): AuthorSeriesView(author: name)
+                case .awaiting: AwaitingSeriesView()
                 }
             }
             .toolbar {
@@ -107,7 +118,8 @@ struct LibraryView: View {
                         Label(L10n.text("Download"), systemImage: "arrow.down.circle")
                     }.accessibilityIdentifier("downloads")
                     libraryActions(statusOptions: statusOptions, statusFilter: statusFilter,
-                                   categoryOptions: categoryOptions, categoryFilter: categoryFilter)
+                                   categoryOptions: categoryOptions, categoryFilter: categoryFilter,
+                                   availabilityOptions: availabilityOptions, availabilityFilter: availabilityFilter)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -132,6 +144,9 @@ struct LibraryView: View {
         }
         .onChange(of: staleStatus, initial: true) { _, stale in
             if stale { statusFilterValue = SeriesStatusFilter.all.rawValue }
+        }
+        .onChange(of: staleAvailability, initial: true) { _, stale in
+            if stale { availabilityFilterValue = SeriesAvailability.all.rawValue }
         }
         .onChange(of: staleCategory, initial: true) { _, stale in
             if stale { categoryFilterValue = SeriesCategory.all.rawValue }
@@ -158,7 +173,8 @@ struct LibraryView: View {
         }
     }
     private func libraryActions(statusOptions: [SeriesStatusFilter], statusFilter: SeriesStatusFilter,
-                                categoryOptions: [SeriesCategory], categoryFilter: SeriesCategory) -> some View {
+                                categoryOptions: [SeriesCategory], categoryFilter: SeriesCategory,
+                                availabilityOptions: [SeriesAvailability], availabilityFilter: SeriesAvailability) -> some View {
         Menu {
             if model.canBrowse {
                 Menu {
@@ -192,6 +208,17 @@ struct LibraryView: View {
                 } label: {
                     Label(L10n.text("Stato della serie"), systemImage: "line.3.horizontal.decrease.circle")
                 }.accessibilityValue(statusFilter.title).accessibilityIdentifier("status-filter")
+            }
+            if model.canBrowse && availabilityOptions.count > 2 {
+                Menu {
+                    Picker(L10n.text("Disponibilità"), selection: Binding(
+                        get: { availabilityFilter }, set: { availabilityFilterValue = $0.rawValue }
+                    )) {
+                        ForEach(availabilityOptions) { option in Text(option.title).tag(option) }
+                    }
+                } label: {
+                    Label(L10n.text("Disponibilità"), systemImage: "puzzlepiece")
+                }.accessibilityValue(availabilityFilter.title).accessibilityIdentifier("availability-filter")
             }
             if model.canBrowse && showsLanguageFilter {
                 Menu {
@@ -333,6 +360,23 @@ private struct LibraryDate: View {
     }
 }
 
+private struct CoverBadge: View {
+    let text: String
+    let systemImage: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: systemImage)
+            Text(text)
+        }
+        .font(.caption2.weight(.semibold)).foregroundStyle(color).lineLimit(1)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct LibrarySeriesGrid: View {
     @AppStorage("librarySort") private var librarySort: LibrarySort = .titleAscending
     let series: [LibrarySeries]
@@ -355,18 +399,19 @@ private struct LibrarySeriesGrid: View {
                                 }
                             }
                             .overlay(alignment: .bottomLeading) {
-                                let status = entry.publicationStatus
-                                if status != .unknown {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: status.systemImage)
-                                        Text(status.seriesLabel)
+                                // Stacked, not side by side: two capsules do not fit on the narrowest cover.
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if let label = entry.availabilityLabel {
+                                        CoverBadge(text: label, systemImage: entry.availability.systemImage,
+                                                   color: entry.availability.color)
+                                            .accessibilityIdentifier("availability-\(entry.id)")
                                     }
-                                    .font(.caption2.weight(.semibold)).foregroundStyle(status.color)
-                                    .padding(.horizontal, 7).padding(.vertical, 3)
-                                    .background(.ultraThinMaterial, in: Capsule()).padding(6)
-                                    .accessibilityElement(children: .combine)
-                                    .accessibilityIdentifier("status-\(entry.id)")
-                                }
+                                    let status = entry.publicationStatus
+                                    if status != .unknown {
+                                        CoverBadge(text: status.seriesLabel, systemImage: status.systemImage, color: status.color)
+                                            .accessibilityIdentifier("status-\(entry.id)")
+                                    }
+                                }.padding(6)
                             }
                         Text(entry.title).font(.headline).lineLimit(2, reservesSpace: true).foregroundStyle(.primary)
                         if librarySort == .updatedAscending || librarySort == .updatedDescending {
@@ -374,9 +419,18 @@ private struct LibrarySeriesGrid: View {
                         } else if librarySort == .addedAscending || librarySort == .addedDescending {
                             LibraryDate(micros: entry.addedAtMicros)
                         }
-                        Text(L10n.format(model.offlineMode ? "%d file scaricati" : "%d file disponibili",
-                            model.offlineMode ? downloads.completedCounts[entry.id, default: 0] : entry.booksCount))
-                            .font(.caption).foregroundStyle(.secondary)
+                        if entry.waitsForCompletion && entry.booksCount == 0 {
+                            HStack(spacing: 4) {
+                                Image(systemName: "hourglass")
+                                Text(L10n.text("In attesa del finale"))
+                            }.font(.caption).foregroundStyle(.secondary)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("awaiting-\(entry.id)")
+                        } else {
+                            Text(L10n.format(model.offlineMode ? "%d file scaricati" : "%d file disponibili",
+                                model.offlineMode ? downloads.completedCounts[entry.id, default: 0] : entry.booksCount))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }.frame(maxWidth: .infinity, alignment: .topLeading)
                 }.buttonStyle(.plain)
             }
@@ -400,6 +454,53 @@ private struct AuthorSeriesView: View {
         }
         .navigationTitle(author)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AwaitingSeriesRow: View {
+    let count: Int
+
+    var body: some View {
+        NavigationLink(value: LibraryDestination.awaiting) {
+            HStack(spacing: 12) {
+                Image(systemName: SeriesAvailability.awaiting.systemImage)
+                    .foregroundStyle(SeriesAvailability.awaiting.color)
+                Text(L10n.text("In attesa del finale")).font(.headline)
+                Spacer()
+                Text(count, format: .number).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal).padding(.top, 8)
+        .accessibilityIdentifier("awaiting-section")
+    }
+}
+
+private struct AwaitingSeriesView: View {
+    @AppStorage("librarySort") private var librarySort: LibrarySort = .titleAscending
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        let series = librarySort.arrange(model.visibleLibrary.filter(\.waitsForCompletion))
+        ScrollView {
+            if series.isEmpty {
+                ContentUnavailableView(L10n.text("Nessuna serie in attesa del finale"), systemImage: "hourglass")
+            } else {
+                Text(L10n.text("Tankarr segue queste serie e le scarica quando sono concluse."))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal).padding(.top, 8)
+                LibrarySeriesGrid(series: series)
+            }
+        }
+        .navigationTitle(L10n.text("In attesa del finale"))
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await model.refresh() }
     }
 }
 
@@ -601,7 +702,7 @@ struct SeriesView: View {
                         }.padding(.vertical, 4)
                     }.accessibilityIdentifier("series-resume-bookmark")
                 }
-            } else if model.canUseBookmarks {
+            } else if model.canUseBookmarks && !(series.waitsForCompletion && books.isEmpty) {
                 Section {
                     Label(L10n.text("Apri un capitolo e tocca l’icona Segnalibro in alto, poi Salva segnalibro."), systemImage: "bookmark")
                         .font(.callout).foregroundStyle(.secondary)
@@ -625,6 +726,11 @@ struct SeriesView: View {
                 }
             }
             Section {
+                if series.waitsForCompletion && books.isEmpty && !loading && error == nil {
+                    Label(L10n.text("Tankarr segue questa serie e la scarica quando è conclusa."), systemImage: "hourglass")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("series-awaiting-notice")
+                }
                 ForEach(bookOrder.arrange(books)) { book in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 12) {
@@ -740,6 +846,14 @@ struct SeriesView: View {
                 .foregroundStyle(status.color)
                 .accessibilityElement(children: .combine)
             }.accessibilityIdentifier("series-publication-status")
+            if let missing = series.missingDescription {
+                LabeledContent(L10n.text("Mancanti in Tankarr"), value: missing)
+                    .accessibilityIdentifier("series-missing-count")
+            }
+            if series.waitsForCompletion {
+                LabeledContent(L10n.text("Download in Tankarr"), value: L10n.text("A serie conclusa"))
+                    .accessibilityIdentifier("series-awaiting-completion")
+            }
             if series.seriesCategory != .unknown {
                 LabeledContent(L10n.text("Categoria"), value: series.seriesCategory.title)
                     .accessibilityIdentifier("series-category")
@@ -994,6 +1108,11 @@ private struct ReaderConfigurationDocument: FileDocument {
         self.data = data
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+extension SeriesAvailability {
+    var systemImage: String { self == .awaiting ? "hourglass" : "puzzlepiece" }
+    var color: Color { self == .awaiting ? .purple : .pink }
 }
 
 extension SeriesStatusFilter {

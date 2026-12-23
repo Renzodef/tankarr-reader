@@ -164,6 +164,15 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     public var lastUpdateEstimated: Bool?
     public var sortYear: Int?
     public var sortAuthor: String?
+    /// Tankarr follows the series and downloads it only once it is completed. Older servers omit it.
+    public var awaitingCompletion: Bool? = nil
+
+    /// Volumes or chapters Tankarr still expects. Older servers omit it: the count is then unknown.
+    public var missingCount: Int? = nil
+    /// Unit of `missingCount`: volume or chapter.
+    public var missingUnit: String? = nil
+
+    public var waitsForCompletion: Bool { awaitingCompletion == true }
 
     public var publicationStatus: SeriesStatusFilter {
         SeriesStatusFilter(rawValue: (status ?? "").lowercased()).flatMap { $0 == .all ? nil : $0 } ?? .unknown
@@ -193,7 +202,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
                 booksCount: Int, coverPath: String, catalogueLinks: [CatalogueLink]? = nil, status: String? = nil,
                 aliases: [String]? = nil, category: String? = nil, addedAtMicros: Int64? = nil,
                 sortYear: Int? = nil, sortAuthor: String? = nil, lastUpdateMicros: Int64? = nil,
-                lastUpdateEstimated: Bool? = nil) {
+                lastUpdateEstimated: Bool? = nil, awaitingCompletion: Bool? = nil,
+                missingCount: Int? = nil, missingUnit: String? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -210,6 +220,9 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         self.sortAuthor = sortAuthor
         self.lastUpdateMicros = lastUpdateMicros
         self.lastUpdateEstimated = lastUpdateEstimated
+        self.awaitingCompletion = awaitingCompletion
+        self.missingCount = missingCount
+        self.missingUnit = missingUnit
     }
 }
 
