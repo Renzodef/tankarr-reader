@@ -216,7 +216,7 @@ struct LibraryView: View {
                                      set: { value in Task { await model.setAutoFollow(value) } })) {
                     Label(L10n.text("Segui in automatico"), systemImage: "bell.badge")
                 }.accessibilityIdentifier("auto-follow")
-                    .accessibilityHint(L10n.text("Con le notifiche attive segue le serie non concluse e smette quando una serie si conclude."))
+                    .accessibilityHint(L10n.text("Con le notifiche attive segue solo le serie in corso o in pausa e smette di seguirle in automatico quando cambiano stato."))
                 if let notice = model.autoFollowNotice { Text(notice) }
             }
             if model.canBrowse {

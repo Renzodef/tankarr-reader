@@ -110,7 +110,7 @@ final class AppModel: ObservableObject {
     @Published var followedSeries: Set<String> = []
     @Published var followingBusy: Set<String> = []
     @Published var followingError: String?
-    /// Automatic following of unfinished series, per account on this device.
+    /// Automatic following of ongoing and hiatus series, per account on this device.
     @Published var autoFollowEnabled = false
     @Published var autoFollowNotice: String?
     var autoFollowRunning = false

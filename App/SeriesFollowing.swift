@@ -49,8 +49,9 @@ extension AppModel {
             guard client === api, !isDemo else { return }
             followedSeries = Set(items.map(\.seriesId)); cacheFollows()
             if autoFollowEnabled {
-                let completed = library.first { $0.id == series }?.publicationStatus == .completed
-                autoFollowState = AutoFollowPlan.manualChange(autoFollowState, series: series, following: following, completed: completed)
+                let status = library.first { $0.id == series }?.publicationStatus
+                let autoFollowable = status == .ongoing || status == .hiatus
+                autoFollowState = AutoFollowPlan.manualChange(autoFollowState, series: series, following: following, autoFollowable: autoFollowable)
             }
             if following { await ReaderPush.shared.requestPermission() }
         } catch { if client === api { followingError = L10n.text("Impossibile modificare le serie seguite. Riprova.") } }
@@ -92,8 +93,9 @@ extension AppModel {
         return [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
     }
 
-    /// Follows unfinished series and unfollows the ones that became completed, only while
-    /// notifications are allowed on this device. Manual unfollows are respected.
+    /// Follows ongoing and hiatus series only, and unfollows the auto-followed ones that
+    /// leave those states, only while notifications are allowed on this device.
+    /// Manual unfollows are respected.
     func reconcileAutoFollow() async {
         guard autoFollowEnabled, canAutoFollow, !offlineMode, !library.isEmpty,
               !autoFollowRunning, let client = api else { return }

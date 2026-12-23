@@ -372,7 +372,7 @@ public enum L10n {
         "Per stato della serie. Di serie le concluse vanno dal primo all’ultimo, le altre dall’ultimo uscito al primo.": "By series status. By default completed series go from first to last, the others from the latest release to the first.",
         "Inverte l’ordine per tutte le serie con lo stesso stato.": "Reverses the order for every series with the same status.",
         "Segui in automatico": "Follow automatically",
-        "Con le notifiche attive segue le serie non concluse e smette quando una serie si conclude.": "With notifications on, follows unfinished series and stops when a series is completed.",
+        "Con le notifiche attive segue solo le serie in corso o in pausa e smette di seguirle in automatico quando cambiano stato.": "With notifications on, follows only ongoing or on-hiatus series and automatically unfollows them when their state changes.",
         "Segui in automatico è in pausa: attiva le notifiche per Tankarr Reader.": "Automatic following is paused: turn on notifications for Tankarr Reader.",
         "Segui in automatico non ha aggiornato tutte le serie. Riprova più tardi.": "Automatic following did not update every series. Try again later.",
         "Ingrandisci": "Zoom in",
