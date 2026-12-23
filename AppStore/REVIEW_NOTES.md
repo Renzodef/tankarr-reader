@@ -17,7 +17,7 @@ as a connected server. All three short stories and vector illustrations were
 created for this app. The demo does not expose the developer's private library.
 
 1. Search for **“Segnali”** to exercise the library search.
-2. Open **“Segnali dal faro”**, then **“Volume 1”**. In paged mode, pinch or
+2. Open **“Segnali dal faro”**, then **“Volume 1”**. Pinch or
    double-tap to zoom; use the arrows or page slider. Swipe to turn pages when
    not zoomed in; when zoomed in, dragging pans the current image. Close and
    reopen to verify local progress. Use **“Bookmark”** to save
@@ -40,7 +40,7 @@ created for this app. The demo does not expose the developer's private library.
    scrolling. Images load as needed, and distant images are released to limit
    memory use. The visible loaded page supplies local progress and the page
    offered by the bookmark menu; bookmarks still require an explicit save.
-   Zoom is available in paged mode. Direction, layout and axis choices are saved
+   Zoom is available in both layouts. Direction, layout and axis choices are saved
    locally for each volume and server, separately from the demo. Change a setting,
    close the volume and reopen it to verify persistence. Switching layout or axis
    keeps the current page; existing preferences from build 5 retain their direction
