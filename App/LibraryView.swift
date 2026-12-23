@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 private enum LibraryDestination: Hashable {
     case series(LibrarySeries)
     case author(String)
-    case awaiting
 }
 
 struct LibraryView: View {
@@ -62,10 +61,6 @@ struct LibraryView: View {
                     Button(L10n.text("Configura connessione")) { model.showConnection = true }.buttonStyle(.borderedProminent)
                     Button(L10n.text("Esplora la demo")) { Task { await model.startDemo() } }.padding(.top, 8)
                 } else {
-                    let waiting = model.visibleLibrary.filter(\.waitsForCompletion).count
-                    if waiting > 0 && search.isEmpty && !showFollowed {
-                        AwaitingSeriesRow(count: waiting)
-                    }
                     LibrarySeriesGrid(series: filtered)
                     if filtered.isEmpty {
                         if showFollowed && model.offlineMode {
@@ -100,7 +95,6 @@ struct LibraryView: View {
                 switch destination {
                 case .series(let series): SeriesView(series: series)
                 case .author(let name): AuthorSeriesView(author: name)
-                case .awaiting: AwaitingSeriesView()
                 }
             }
             .toolbar {
@@ -454,53 +448,6 @@ private struct AuthorSeriesView: View {
         }
         .navigationTitle(author)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct AwaitingSeriesRow: View {
-    let count: Int
-
-    var body: some View {
-        NavigationLink(value: LibraryDestination.awaiting) {
-            HStack(spacing: 12) {
-                Image(systemName: SeriesAvailability.awaiting.systemImage)
-                    .foregroundStyle(SeriesAvailability.awaiting.color)
-                Text(L10n.text("In attesa del finale")).font(.headline)
-                Spacer()
-                Text(count, format: .number).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(14)
-            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal).padding(.top, 8)
-        .accessibilityIdentifier("awaiting-section")
-    }
-}
-
-private struct AwaitingSeriesView: View {
-    @AppStorage("librarySort") private var librarySort: LibrarySort = .titleAscending
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        let series = librarySort.arrange(model.visibleLibrary.filter(\.waitsForCompletion))
-        ScrollView {
-            if series.isEmpty {
-                ContentUnavailableView(L10n.text("Nessuna serie in attesa del finale"), systemImage: "hourglass")
-            } else {
-                Text(L10n.text("Tankarr segue queste serie e le scarica quando sono concluse."))
-                    .font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal).padding(.top, 8)
-                LibrarySeriesGrid(series: series)
-            }
-        }
-        .navigationTitle(L10n.text("In attesa del finale"))
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await model.refresh() }
     }
 }
 

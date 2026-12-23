@@ -89,8 +89,6 @@ public enum L10n {
         "Se segui una serie e consenti le notifiche, il server salva la selezione e riceve il token APNs del dispositivo, lingua e account per avvisarti dei nuovi capitoli. Apple consegna l’avviso, che contiene titolo e numero del capitolo. Puoi smettere di seguire una serie o disabilitare le notifiche nelle impostazioni iOS.": "If you follow a series and allow notifications, your server stores the selection and receives the device APNs token, language and account to notify you about new chapters. Apple delivers the alert, which includes the chapter title and number. You can unfollow a series or disable notifications in iOS Settings.",
         "Serie seguite": "Followed series",
         "In attesa del finale": "Waiting for the ending",
-        "Nessuna serie in attesa del finale": "No series waiting for the ending",
-        "Tankarr segue queste serie e le scarica quando sono concluse.": "Tankarr follows these series and downloads them once they are completed.",
         "In attesa": "Waiting",
         "Disponibilità": "Availability",
         "Tutte le serie": "All series",

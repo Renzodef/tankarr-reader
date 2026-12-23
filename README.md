@@ -94,8 +94,8 @@ catalogue without downloading the books again.
 
 Covers mark series with gaps (**3 missing**) and series that Tankarr downloads only
 once they are completed (**Waiting**), apart from category and publication status.
-**Library options → Availability** filters by these states. **Waiting for the ending**,
-at the top of the library, lists the waiting series, including those with no files yet.
+**Library options → Availability** filters by these states, including waiting series
+with no files yet.
 
 The gateway provides optional `missing_count`, `missing_unit` and
 `awaiting_completion` fields in `/v1/library`. Older servers omit them and the

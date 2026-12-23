@@ -75,8 +75,7 @@ final class SeriesAvailabilityTests: XCTestCase {
         for key in ["In attesa del finale", "In attesa", "Disponibilità", "Tutte le serie", "Con mancanti", "In pari",
                     "Non verificate", "Manca 1", "Mancano %d", "Mancanti in Tankarr", "1 volume", "%d volumi",
                     "1 capitolo", "%d capitoli", "A serie conclusa", "Download in Tankarr",
-                    "Tankarr segue questa serie e la scarica quando è conclusa.", "Nessuna serie in attesa del finale",
-                    "Tankarr segue queste serie e le scarica quando sono concluse."] {
+                    "Tankarr segue questa serie e la scarica quando è conclusa."] {
             XCTAssertNotNil(L10n.english[key], key)
         }
     }
