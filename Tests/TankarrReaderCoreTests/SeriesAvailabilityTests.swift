@@ -36,9 +36,10 @@ final class SeriesAvailabilityTests: XCTestCase {
     }
 
     private func series(_ id: String, missing: Int?, unit: String = "volume", awaiting: Bool = false,
-                        status: String = "completed") -> LibrarySeries {
+                        status: String = "completed", indexing: [String]? = nil) -> LibrarySeries {
         LibrarySeries(id: id, title: id, description: "", authors: [], language: "en", booksCount: 1, coverPath: "",
-                      status: status, awaitingCompletion: awaiting, missingCount: missing, missingUnit: unit)
+                      status: status, awaitingCompletion: awaiting, missingCount: missing, missingUnit: unit,
+                      missingIndexingVolumes: indexing)
     }
 
     func testMissingBooksAreApartFromPublicationStatus() throws {
@@ -52,6 +53,29 @@ final class SeriesAvailabilityTests: XCTestCase {
         XCTAssertEqual(series("b", missing: 0).availability, .complete)
         XCTAssertEqual(try decode("").availability, .unknown)
         XCTAssertNil(try decode("").availabilityLabel)
+    }
+
+    func testBooksWithoutChapterIndexAreAStateOfTheirOwn() throws {
+        let gap = try decode(",\"missing_count\":0,\"missing_indexing_volumes\":[\"3\",\"5\"]")
+        XCTAssertEqual(gap.availability, .missingIndexing)
+        XCTAssertEqual(gap.missingIndexingVolumes, ["3", "5"])
+        XCTAssertEqual(gap.missingIndexingDescription, "3, 5")
+        XCTAssertNotNil(gap.availabilityLabel)
+        XCTAssertNil(gap.missingDescription)
+        XCTAssertEqual(series("a", missing: 0, indexing: ["2"]).availability, .missingIndexing)
+        XCTAssertEqual(series("a", missing: nil, indexing: ["2"]).availability, .missingIndexing)
+        XCTAssertNil(series("a", missing: 0, indexing: []).availabilityLabel)
+        XCTAssertNil(series("a", missing: 0).missingIndexingDescription)
+    }
+
+    func testMissingFilesAndMissingIndexCombine() throws {
+        let both = try decode(",\"missing_count\":2,\"missing_indexing_volumes\":[\"3\"]")
+        XCTAssertEqual(both.availability, .missingBoth)
+        XCTAssertNotNil(both.missingDescription)
+        XCTAssertEqual(both.missingIndexingDescription, "3")
+        XCTAssertEqual(series("a", missing: 2, indexing: ["3"]).availability, .missingBoth)
+        let waiting = series("a", missing: 2, awaiting: true, indexing: ["3"])
+        XCTAssertEqual(waiting.availability, .awaiting)
     }
 
     func testWaitingForTheEndingIsNeverAGap() {
@@ -75,6 +99,7 @@ final class SeriesAvailabilityTests: XCTestCase {
         for key in ["In attesa del finale", "In attesa", "Disponibilità", "Tutte le serie", "Con mancanti", "In pari",
                     "Non verificate", "Manca 1", "Mancano %d", "Mancanti in Tankarr", "1 volume", "%d volumi",
                     "1 capitolo", "%d capitoli", "A serie conclusa", "Download in Tankarr",
+                    "Mancanti e senza indice", "Senza indice", "Senza indice dei capitoli",
                     "Tankarr segue questa serie e la scarica quando è conclusa."] {
             XCTAssertNotNil(L10n.english[key], key)
         }

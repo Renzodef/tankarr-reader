@@ -797,6 +797,10 @@ struct SeriesView: View {
                 LabeledContent(L10n.text("Mancanti in Tankarr"), value: missing)
                     .accessibilityIdentifier("series-missing-count")
             }
+            if let indexing = series.missingIndexingDescription {
+                LabeledContent(L10n.text("Senza indice dei capitoli"), value: indexing)
+                    .accessibilityIdentifier("series-missing-indexing")
+            }
             if series.waitsForCompletion {
                 LabeledContent(L10n.text("Download in Tankarr"), value: L10n.text("A serie conclusa"))
                     .accessibilityIdentifier("series-awaiting-completion")

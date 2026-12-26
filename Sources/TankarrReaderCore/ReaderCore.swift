@@ -172,6 +172,11 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     /// Unit of `missingCount`: volume or chapter.
     public var missingUnit: String? = nil
 
+    /// Books in the library without a chapter index, by book number.
+    /// Older servers omit it; Tankarr already leaves out books marked as
+    /// having no chapters or excluded on purpose.
+    public var missingIndexingVolumes: [String]? = nil
+
     public var waitsForCompletion: Bool { awaitingCompletion == true }
 
     public var publicationStatus: SeriesStatusFilter {
@@ -203,7 +208,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
                 aliases: [String]? = nil, category: String? = nil, addedAtMicros: Int64? = nil,
                 sortYear: Int? = nil, sortAuthor: String? = nil, lastUpdateMicros: Int64? = nil,
                 lastUpdateEstimated: Bool? = nil, awaitingCompletion: Bool? = nil,
-                missingCount: Int? = nil, missingUnit: String? = nil) {
+                missingCount: Int? = nil, missingUnit: String? = nil,
+                missingIndexingVolumes: [String]? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -223,6 +229,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         self.awaitingCompletion = awaitingCompletion
         self.missingCount = missingCount
         self.missingUnit = missingUnit
+        self.missingIndexingVolumes = missingIndexingVolumes
     }
 }
 
