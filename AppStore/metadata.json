@@ -1,7 +1,7 @@
 {
   "name": "Tankarr Reader",
   "bundle_id": "app.tankarr.reader",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "build": "1",
   "primary_category": "BOOKS",
   "price": "FREE",
