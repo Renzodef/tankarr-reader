@@ -90,12 +90,15 @@ microseconds), `sort_year` and `sort_author` fields in `/v1/library`. Missing
 values sort last. Older downloads can use these fields from the last synced
 catalogue without downloading the books again.
 
-## Missing books and series waiting for the ending
+## Missing books and scheduled series
 
 Covers mark series with gaps (**3 missing**) and series that Tankarr downloads only
-once they are completed (**Waiting**), apart from category and publication status.
-**Library options → Availability** filters by these states, including waiting series
-with no files yet.
+once they are completed (**On completion**), apart from category and publication status.
+**Library options → Availability** filters by missing books. Scheduled series have
+their own group, **On completion**, under **Library options → Followed series**, even
+with the bell off and whatever filter is active. The status, category, availability
+and language filters leave them out; without a filter the library shows them with the
+others.
 
 The gateway provides optional `missing_count`, `missing_unit` and
 `awaiting_completion` fields in `/v1/library`. Older servers omit them and the

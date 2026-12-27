@@ -87,7 +87,7 @@ final class SeriesAvailabilityTests: XCTestCase {
     func testAvailabilityFilterFollowsTheResults() {
         let library = [series("a", missing: 2), series("b", missing: 0), series("c", missing: 0, awaiting: true)]
         let options = SeriesAvailability.available(in: library)
-        XCTAssertEqual(options, [.all, .missing, .awaiting, .complete])
+        XCTAssertEqual(options, [.all, .missing, .complete], "Scheduled series have their own place in Followed series")
         XCTAssertEqual(library.filter(SeriesAvailability.missing.matches).map(\.id), ["a"])
         XCTAssertEqual(library.filter(SeriesAvailability.all.matches).count, 3)
         XCTAssertEqual(SeriesAvailability.resolved("missing", in: options), .missing)
@@ -95,8 +95,35 @@ final class SeriesAvailabilityTests: XCTestCase {
         XCTAssertEqual(SeriesAvailability.resolved("", in: options), .all)
     }
 
+    func testScheduledSeriesStayOutOfTheOtherMenus() {
+        func entry(_ id: String, _ status: String, _ category: String, _ language: String, scheduled: Bool) -> LibrarySeries {
+            LibrarySeries(id: id, title: id, description: "", authors: [], language: language, booksCount: 0, coverPath: "",
+                          status: status, category: category, awaitingCompletion: scheduled)
+        }
+        let library = [entry("a", "completed", "manga", "en", scheduled: false), entry("b", "ongoing", "manga", "en", scheduled: false),
+                       entry("c", "ongoing", "manhwa", "en", scheduled: true), entry("d", "hiatus", "manga", "it", scheduled: true)]
+
+        XCTAssertEqual(SeriesStatusFilter.available(in: library), [.all, .ongoing, .completed], "No hiatus entry for a scheduled series")
+        XCTAssertEqual(library.filter(SeriesStatusFilter.ongoing.matches).map(\.id), ["b"])
+        XCTAssertEqual(library.filter(SeriesStatusFilter.hiatus.matches).map(\.id), [])
+        XCTAssertEqual(SeriesCategory.available(in: library), [.all, .manga])
+        XCTAssertEqual(library.filter(SeriesCategory.manga.matches).map(\.id), ["a", "b"])
+        XCTAssertEqual(LibraryLanguage.available(in: library).dropFirst().map { "\($0.code) \($0.count)" }, ["en 2"])
+        XCTAssertFalse(LibraryLanguage.isUseful(for: library))
+        XCTAssertEqual(library.filter { LibraryLanguage.matches("en", $0) }.map(\.id), ["a", "b"])
+
+        XCTAssertEqual(library.filter(SeriesStatusFilter.all.matches).count, 4, "The whole library still shows them")
+        XCTAssertEqual(library.filter(SeriesCategory.all.matches).count, 4)
+        XCTAssertEqual(library.filter { LibraryLanguage.matches("", $0) }.count, 4)
+        XCTAssertEqual(library[2].publicationStatus, .ongoing, "The series keeps its real state")
+
+        XCTAssertEqual(LibrarySeries.scheduled(in: library, matching: "").map(\.id), ["c", "d"], "Whatever filter is saved")
+        XCTAssertEqual(LibrarySeries.scheduled(in: library, matching: "D").map(\.id), ["d"])
+        XCTAssertEqual(LibrarySeries.scheduled(in: library, matching: "a").map(\.id), [])
+    }
+
     func testLabelsAreTranslated() {
-        for key in ["In attesa del finale", "In attesa", "Disponibilità", "Tutte le serie", "Con mancanti", "In pari",
+        for key in ["In attesa del finale", "A scadenza", "Disponibilità", "Tutte le serie", "Con mancanti", "In pari",
                     "Non verificate", "Manca 1", "Mancano %d", "Mancanti in Tankarr", "1 volume", "%d volumi",
                     "1 capitolo", "%d capitoli", "A serie conclusa", "Download in Tankarr",
                     "Mancanti e senza indice", "Senza indice", "Senza indice dei capitoli",

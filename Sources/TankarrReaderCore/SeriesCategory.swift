@@ -35,12 +35,12 @@ public enum SeriesCategory: String, CaseIterable, Identifiable, Sendable {
     }
 
     public func matches(_ series: LibrarySeries) -> Bool {
-        self == .all || series.seriesCategory == self
+        self == .all || (!series.waitsForCompletion && series.seriesCategory == self)
     }
 
     /// All first, followed by the categories present in the current results.
     public static func available(in series: [LibrarySeries]) -> [SeriesCategory] {
-        let present = Set(series.map(\.seriesCategory))
+        let present = Set(series.filter { !$0.waitsForCompletion }.map(\.seriesCategory))
         return allCases.filter { $0 == .all || present.contains($0) }
     }
 

@@ -29,9 +29,13 @@ struct LibraryView: View {
     private var categoryCandidates: [LibrarySeries] {
         if showFollowed && model.offlineMode { return [] }
         return model.visibleLibrary.filter {
-            (!showFollowed || model.followedSeries.contains($0.id))
+            (!showFollowed || (!$0.waitsForCompletion && model.followedSeries.contains($0.id)))
                 && $0.matchesLibrarySearch(search) && LibraryLanguage.matches(languageFilter, $0)
         }
+    }
+    private var scheduledSeries: [LibrarySeries] {
+        guard showFollowed, !model.offlineMode else { return [] }
+        return LibrarySeries.scheduled(in: model.visibleLibrary, matching: search)
     }
     var body: some View {
         let availabilityBase = categoryCandidates
@@ -44,6 +48,7 @@ struct LibraryView: View {
         let statusOptions = SeriesStatusFilter.available(in: candidates)
         let statusFilter = SeriesStatusFilter.resolved(statusFilterValue, in: statusOptions)
         let filtered = librarySort.arrange(candidates.filter(statusFilter.matches))
+        let scheduled = librarySort.arrange(scheduledSeries)
         let staleStatus = model.canBrowse && !model.isLibrarySyncing && statusFilter.rawValue != statusFilterValue
         let staleAvailability = model.canBrowse && !model.isLibrarySyncing && availabilityFilter.rawValue != availabilityFilterValue
         let staleCategory = model.canBrowse && !model.isLibrarySyncing && categoryFilter.rawValue != categoryFilterValue
@@ -61,8 +66,19 @@ struct LibraryView: View {
                     Button(L10n.text("Configura connessione")) { model.showConnection = true }.buttonStyle(.borderedProminent)
                     Button(L10n.text("Esplora la demo")) { Task { await model.startDemo() } }.padding(.top, 8)
                 } else {
-                    LibrarySeriesGrid(series: filtered)
-                    if filtered.isEmpty {
+                    if scheduled.isEmpty {
+                        LibrarySeriesGrid(series: filtered)
+                    } else {
+                        if !filtered.isEmpty {
+                            LibraryGroupTitle(title: L10n.text("Serie seguite"), count: filtered.count)
+                                .accessibilityIdentifier("followed-group")
+                            LibrarySeriesGrid(series: filtered)
+                        }
+                        LibraryGroupTitle(title: SeriesAvailability.awaiting.title, count: scheduled.count)
+                            .accessibilityIdentifier("scheduled-group")
+                        LibrarySeriesGrid(series: scheduled)
+                    }
+                    if filtered.isEmpty && scheduled.isEmpty {
                         if showFollowed && model.offlineMode {
                             ContentUnavailableView(L10n.text("Serie seguite non disponibili offline"), systemImage: "bell.slash",
                                 description: Text(L10n.text("Torna online per vedere le serie seguite e gestire le notifiche.")))
@@ -368,6 +384,21 @@ private struct CoverBadge: View {
         .padding(.horizontal, 7).padding(.vertical, 3)
         .background(.ultraThinMaterial, in: Capsule())
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct LibraryGroupTitle: View {
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title).font(.title3.bold())
+            Text("\(count)").font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal).padding(.top)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 }
 

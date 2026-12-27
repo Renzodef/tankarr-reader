@@ -14,7 +14,7 @@ public enum SeriesAvailability: String, CaseIterable, Identifiable, Sendable {
         case .missing: return L10n.text("Con mancanti")
         case .missingBoth: return L10n.text("Mancanti e senza indice")
         case .missingIndexing: return L10n.text("Senza indice")
-        case .awaiting: return L10n.text("In attesa del finale")
+        case .awaiting: return L10n.text("A scadenza")
         case .complete: return L10n.text("In pari")
         case .unknown: return L10n.text("Non verificate")
         }
@@ -24,9 +24,10 @@ public enum SeriesAvailability: String, CaseIterable, Identifiable, Sendable {
         self == .all || series.availability == self
     }
 
-    /// All first, followed by the states present in the current results.
+    /// All first, followed by the states present in the current results. Scheduled series
+    /// are not an entry here: they have their own group in Followed series.
     public static func available(in series: [LibrarySeries]) -> [SeriesAvailability] {
-        let present = Set(series.map(\.availability))
+        let present = Set(series.filter { !$0.waitsForCompletion }.map(\.availability))
         return allCases.filter { $0 == .all || present.contains($0) }
     }
 
@@ -52,7 +53,7 @@ public extension LibrarySeries {
             let count = missingCount ?? 0
             return count == 1 ? L10n.text("Manca 1") : L10n.format("Mancano %d", count)
         case .missingIndexing: return L10n.text("Senza indice")
-        case .awaiting: return L10n.text("In attesa")
+        case .awaiting: return L10n.text("A scadenza")
         case .all, .complete, .unknown: return nil
         }
     }

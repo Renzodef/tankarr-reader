@@ -177,7 +177,15 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     /// having no chapters or excluded on purpose.
     public var missingIndexingVolumes: [String]? = nil
 
+    /// A scheduled series is listed apart, in Followed series: the status, category, availability
+    /// and language filters leave it out. Without a filter the library shows it with the others.
     public var waitsForCompletion: Bool { awaitingCompletion == true }
+
+    /// The scheduled group of Followed series. It follows the search only: the filters are saved
+    /// and never match a scheduled series, so any of them would hide the whole group.
+    public static func scheduled(in library: [LibrarySeries], matching search: String) -> [LibrarySeries] {
+        library.filter { $0.waitsForCompletion && $0.matchesLibrarySearch(search) }
+    }
 
     public var publicationStatus: SeriesStatusFilter {
         SeriesStatusFilter(rawValue: (status ?? "").lowercased()).flatMap { $0 == .all ? nil : $0 } ?? .unknown
@@ -251,12 +259,12 @@ public enum SeriesStatusFilter: String, CaseIterable, Identifiable, Sendable {
     }
 
     public func matches(_ series: LibrarySeries) -> Bool {
-        self == .all || series.publicationStatus == self
+        self == .all || (!series.waitsForCompletion && series.publicationStatus == self)
     }
 
     /// All first, followed by the publication states represented in the current results.
     public static func available(in series: [LibrarySeries], selected _: SeriesStatusFilter = .all) -> [SeriesStatusFilter] {
-        let present = Set(series.map(\.publicationStatus))
+        let present = Set(series.filter { !$0.waitsForCompletion }.map(\.publicationStatus))
         return allCases.filter { $0 == .all || present.contains($0) }
     }
 
@@ -295,14 +303,17 @@ public enum LibraryLanguage {
     }
 
     public static func matches(_ selected: String, _ series: LibrarySeries) -> Bool {
-        selected.isEmpty || code(of: series) == selected
+        selected.isEmpty || (!series.waitsForCompletion && code(of: series) == selected)
     }
 
     /// "All languages" first, then the languages present, most series first (ties by code). The current
     /// choice stays listed so the picker never points at nothing.
     public static func available(in series: [LibrarySeries], selected: String = "") -> [LibraryLanguageOption] {
         var counts: [String: Int] = [:]
-        for item in series { let code = code(of: item); if !code.isEmpty { counts[code, default: 0] += 1 } }
+        for item in series where !item.waitsForCompletion {
+            let code = code(of: item)
+            if !code.isEmpty { counts[code, default: 0] += 1 }
+        }
         if !selected.isEmpty && counts[selected] == nil { counts[selected] = 0 }
         let rows = counts.map { LibraryLanguageOption(code: $0.key, count: $0.value) }
             .sorted { $0.count != $1.count ? $0.count > $1.count : $0.code < $1.code }
@@ -311,7 +322,7 @@ public enum LibraryLanguage {
 
     /// The filter is useless until the library holds at least two languages.
     public static func isUseful(for series: [LibrarySeries], selected: String = "") -> Bool {
-        !selected.isEmpty || Set(series.map(code(of:)).filter { !$0.isEmpty }).count > 1
+        !selected.isEmpty || Set(series.filter { !$0.waitsForCompletion }.map(code(of:)).filter { !$0.isEmpty }).count > 1
     }
 }
 
