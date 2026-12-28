@@ -248,14 +248,6 @@ struct LibraryView: View {
                 }.accessibilityValue(L10n.text(showFollowed ? "Attiva" : "Disattiva"))
                     .accessibilityIdentifier("followed-series-filter")
             }
-            if model.canAutoFollow && !model.offlineMode {
-                Toggle(isOn: Binding(get: { model.autoFollowEnabled },
-                                     set: { value in Task { await model.setAutoFollow(value) } })) {
-                    Label(L10n.text("Segui in automatico"), systemImage: "bell.badge")
-                }.accessibilityIdentifier("auto-follow")
-                    .accessibilityHint(L10n.text("Con le notifiche attive segue solo le serie in corso o in pausa e smette di seguirle in automatico quando cambiano stato."))
-                if let notice = model.autoFollowNotice { Text(notice) }
-            }
             if model.canBrowse {
                 Button {
                     Task { if model.offlineMode { await model.reconnect() } else { await model.useOffline() } }
@@ -973,6 +965,18 @@ struct ConnectionView: View {
                     }
                 } header: { Text(L10n.text("Ordine di volumi e capitoli")) } footer: {
                     Text(L10n.text("Per stato della serie. Di serie le concluse vanno dal primo all’ultimo, le altre dall’ultimo uscito al primo."))
+                }
+                if model.canAutoFollow && !model.offlineMode {
+                    Section {
+                        Toggle(L10n.text("Segui in automatico"), isOn: Binding(
+                            get: { model.autoFollowEnabled },
+                            set: { value in Task { await model.setAutoFollow(value) } })).accessibilityIdentifier("auto-follow")
+                        if let notice = model.autoFollowNotice {
+                            Text(notice).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("auto-follow-notice")
+                        }
+                    } header: { Text(L10n.text("Serie seguite")) } footer: {
+                        Text(L10n.text("Con le notifiche attive segue solo le serie in corso o in pausa e smette di seguirle in automatico quando cambiano stato."))
+                    }
                 }
                 Section {
                     Button(L10n.text("Esplora la libreria dimostrativa")) { Task { await model.startDemo(); dismiss() } }.disabled(model.busy)

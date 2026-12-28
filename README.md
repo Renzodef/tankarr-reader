@@ -116,6 +116,9 @@ even with the app closed, without notifying chapters that were already present. 
 opens the series. Offline the selection can be viewed, but it is changed online.
 The demo tries Follow only on the device and sends no notifications.
 
+**Follow automatically** is a setting, under **Library options → Connection →
+Followed series**. It appears online when the gateway has push configured.
+
 Configuration and checks: [Followed series and push](docs/FOLLOWING-NOTIFICATIONS.md).
 
 ## Bookmarks and resuming
