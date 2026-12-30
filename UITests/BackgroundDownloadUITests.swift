@@ -16,14 +16,17 @@ private final class BackgroundReaderServer: @unchecked Sendable {
     private var rejectWrites = false
     private var rejectConnections = false
     private var libraryDelaySeconds: Double = 0
-    let pages = 8
+    let pages: Int
+    private let chapters: Int
     private(set) var port: UInt16 = 0
     private let png: Data
     private let extraSeries: Int
     var delay: Double = 5
 
-    init(extraSeries: Int = 0) throws {
+    init(extraSeries: Int = 0, pages: Int = 8, chapters: Int = 0) throws {
         self.extraSeries = extraSeries
+        self.pages = pages
+        self.chapters = chapters
         png = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 360)).pngData { context in
             UIColor.systemBlue.setFill(); context.fill(CGRect(x: 0, y: 0, width: 240, height: 360))
         }
@@ -139,6 +142,7 @@ private final class BackgroundReaderServer: @unchecked Sendable {
             value = ["id": path.components(separatedBy: "/").last!, "series_id": "background-series",
                 "series_title": "Background download fixture", "title": first ? "Fixture 1" : "Fixture 2",
                 "page_count": pages, "direction": "ltr", "mode": "paged",
+                "chapter_markers": (0..<chapters).map { ["number": String($0 + 1), "page_index": $0 * 2] as [String: Any] },
                 "previous_id": first ? NSNull() : "bg-book-1", "next_id": first ? "bg-book-2" : NSNull()]
         default: value = ["items": []]
         }
@@ -487,5 +491,60 @@ final class StartupCoverUITests: XCTestCase {
             server.requests.contains { $0.0 == "/v1/series/cover-fixture-79/cover" }
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [lastCover], timeout: 30), .completed)
+    }
+}
+
+final class ChapterListUITests: XCTestCase {
+    func testLongChapterListReachesTheFirstAndTheLastChapter() throws {
+        continueAfterFailure = false
+        let server = try BackgroundReaderServer(pages: 120, chapters: 60)
+        server.delay = 0.05
+        defer { server.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["--background-download-test", server.address, "-AppleLanguages", "(it)", "-AppleLocale", "it_IT",
+                               "-app.language.v2", "english"]
+        app.launch()
+        defer { app.terminate() }
+        let series = app.staticTexts["Background download fixture"].firstMatch
+        XCTAssertTrue(series.waitForExistence(timeout: 15))
+        series.tap()
+        app.staticTexts["Capitolo 1"].tap()
+        XCTAssertTrue(app.staticTexts["reader-page-counter"].waitForExistence(timeout: 15))
+
+        // Start deep in the book: the chapters before the current one are the ones to reach.
+        app.sliders["reader-page-slider"].adjust(toNormalizedSliderPosition: 0.6)
+        let chapters = app.buttons["reader-chapter-menu"]
+        chapters.tap()
+        capture("lista-aperta", app)
+        XCTAssertTrue(app.buttons["reader-chapter-72"].waitForExistence(timeout: 5), "The list opens at the current chapter")
+        let first = app.buttons["reader-chapter-0"]
+        reach(first, in: app, by: { $0.swipeDown(velocity: .fast) })
+        capture("lista-inizio", app)
+        first.tap()
+        XCTAssertTrue(app.staticTexts["1 / 120"].waitForExistence(timeout: 10))
+
+        chapters.tap()
+        let last = app.buttons["reader-chapter-118"]
+        reach(last, in: app, by: { $0.swipeUp(velocity: .fast) })
+        last.tap()
+        XCTAssertTrue(app.staticTexts["119 / 120"].waitForExistence(timeout: 10))
+    }
+
+    private func reach(_ row: XCUIElement, in app: XCUIApplication, by swipe: (XCUIElement) -> Void) {
+        let list = app.collectionViews["reader-chapter-list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        for _ in 0..<20 {
+            if row.exists && row.isHittable { return }
+            swipe(list)
+        }
+        capture("non-raggiunto", app)
+        XCTFail("\(row) cannot be reached by scrolling the chapter list")
+    }
+
+    private func capture(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

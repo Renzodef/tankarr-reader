@@ -36,6 +36,7 @@ private struct ReaderChapterView: View {
     @State private var retry = 0
     @State private var options = ReadingOptions()
     @State private var showOptions = false
+    @State private var showChapters = false
     @State private var continuousRequestPage = 0
     @State private var continuousRequestID = 0
     @State private var chapterLoading = false
@@ -69,6 +70,7 @@ private struct ReaderChapterView: View {
                 continuousRequestPage = page; continuousRequestID += 1
             }
             .sheet(isPresented: $showOptions) { readingOptionsSheet }
+            .sheet(isPresented: $showChapters) { chapterListSheet }
             .onDisappear { chapterTask?.cancel() }
             .alert(L10n.text("Navigazione capitoli"), isPresented: Binding(
                 get: { boundaryMessage != nil }, set: { if !$0 { boundaryMessage = nil } })) {
@@ -133,19 +135,8 @@ private struct ReaderChapterView: View {
                             .accessibilityIdentifier("bookmark-sync-pending")
                     }
                     if !book.sections.isEmpty {
-                        Menu {
-                            ForEach(book.sections, id: \.pageIndex) { marker in
-                                Button {
-                                    navigate(to: marker.pageIndex)
-                                } label: {
-                                    let title = "Cap. \(marker.number) · \(L10n.text("Pagina")) \(marker.pageIndex + 1)"
-                                    if marker == book.chapter(at: page) {
-                                        Label(title, systemImage: "checkmark")
-                                    } else {
-                                        Text(title)
-                                    }
-                                }
-                            }
+                        Button {
+                            showChapters = true
                         } label: {
                             Label(book.chapter(at: page).map { "Cap. \($0.number)" } ?? L10n.text("Capitoli"),
                                   systemImage: "list.bullet")
@@ -240,6 +231,35 @@ private struct ReaderChapterView: View {
                 .disabled(book == nil)
             Button { showOptions = true } label: { Image(systemName: "slider.horizontal.3") }
                 .accessibilityLabel(L10n.text("Opzioni di lettura")).disabled(book == nil)
+        }
+    }
+    // A system menu opens upwards in reverse order and does not scroll to its end in a long book.
+    private var chapterListSheet: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                let current = book?.chapter(at: page)
+                List(book?.sections ?? [], id: \.pageIndex) { marker in
+                    Button {
+                        showChapters = false
+                        navigate(to: marker.pageIndex)
+                    } label: {
+                        HStack {
+                            Text("Cap. \(marker.number)").fontWeight(marker == current ? .semibold : .regular)
+                            Spacer()
+                            Text("\(L10n.text("Pagina")) \(marker.pageIndex + 1)").monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: "checkmark").opacity(marker == current ? 1 : 0).accessibilityHidden(true)
+                        }.contentShape(Rectangle())
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(marker == current ? .isSelected : [])
+                    .accessibilityIdentifier("reader-chapter-\(marker.pageIndex)")
+                }
+                .accessibilityIdentifier("reader-chapter-list")
+                .onAppear { if let current { proxy.scrollTo(current.pageIndex, anchor: .center) } }
+            }
+            .navigationTitle(L10n.text("Capitoli"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Fine")) { showChapters = false } } }
         }
     }
     private var readingOptionsSheet: some View {
