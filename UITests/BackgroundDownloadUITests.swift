@@ -285,7 +285,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.buttons["Next page"].tap(); readyPage("1 / 8")
         XCTAssertEqual(app.staticTexts["reader-book-title"].label, "Fixture 2")
         app.buttons["Bookmark"].tap(); app.buttons["Save bookmark"].tap()
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Bookmark on page 1"].waitForExistence(timeout: 10))
         app.buttons["Previous page"].tap(); readyPage("8 / 8")
         XCTAssertEqual(app.staticTexts["reader-book-title"].label, "Fixture 1")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -396,7 +396,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         let progress = app.progressIndicators["download-progress-bg-book-1"]
         waitUntil({ (Int(progress.value as? String ?? "0") ?? 0) >= 1 }, seconds: 45)
         XCTAssertTrue(app.staticTexts["download-pages-bg-book-1"].exists)
-        XCTAssertTrue(app.staticTexts["series-download-summary"].label.contains("2 in coda"))
+        XCTAssertTrue(app.staticTexts["series-download-summary"].label.contains("2 queued"))
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "series-live-download-progress"; screenshot.lifetime = .keepAlways
         add(screenshot)
@@ -404,7 +404,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.buttons["pause-download-bg-book-1"].tap()
         XCTAssertTrue(app.buttons["download-bg-book-1"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["download-bg-book-1"].label, "Resume download")
-        XCTAssertTrue(app.staticTexts["download-state-bg-book-1"].label.contains("In pausa"))
+        XCTAssertTrue(app.staticTexts["download-state-bg-book-1"].label.contains("Paused"))
         let savedPages = progress.value as? String
         XCTAssertNotNil(savedPages)
 
@@ -420,7 +420,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.buttons["download-bg-book-1"].tap()
         XCTAssertTrue(app.buttons["pause-download-bg-book-1"].waitForExistence(timeout: 10))
         assertComplete()
-        XCTAssertTrue(app.staticTexts["series-download-summary"].label.contains("2 libri scaricati"))
+        XCTAssertTrue(app.staticTexts["series-download-summary"].label.contains("2 books downloaded"))
         XCTAssertFalse(progress.exists)
 
         app.buttons["remove-download-bg-book-1"].tap()
@@ -440,7 +440,7 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.buttons["Next page"].tap()
         waitUntil({ self.app.buttons["Bookmark"].isEnabled }, seconds: 10)
         app.buttons["Bookmark"].tap(); app.buttons["Save bookmark"].tap()
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Bookmark on page 2"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.otherElements["bookmark-sync-pending"].exists || app.staticTexts["bookmark-sync-pending"].exists)
         XCTAssertNil(server.bookmarkPage, "Offline editing must not contact the server")
 
@@ -449,17 +449,17 @@ final class BackgroundDownloadUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT", "-app.language.v2", "english"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Offline reading"].firstMatch.waitForExistence(timeout: 15))
-        tapLibraryAction("Bookmarks")
+        app.buttons["bookmarks"].tap()
         XCTAssertTrue(app.buttons["bookmark-background-series"].waitForExistence(timeout: 10))
         app.buttons["bookmark-background-series"].tap()
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Bookmark on page 2"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.otherElements["bookmark-sync-pending"].exists || app.staticTexts["bookmark-sync-pending"].exists)
         app.buttons["Close book"].tap(); app.buttons["Close"].tap()
 
         server.failBookmarkWrites = true
         tapLibraryAction("offline-mode")
         waitUntil({ !self.app.buttons["return-online"].exists }, seconds: 15)
-        tapLibraryAction("Bookmarks")
+        app.buttons["bookmarks"].tap()
         XCTAssertTrue(app.buttons["Refresh bookmarks"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["bookmark-background-series"].exists)
         XCTAssertNil(server.bookmarkPage, "A failed request must keep the local edit for retry")
@@ -467,21 +467,21 @@ final class BackgroundDownloadUITests: XCTestCase {
         // Reopening online must retry without asking the reader to save again.
         app.terminate(); app.launch()
         waitUntil({ self.server.bookmarkPage == 1 }, seconds: 15)
-        tapLibraryAction("Bookmarks")
+        app.buttons["bookmarks"].tap()
         waitUntil({ !self.app.otherElements["bookmark-sync-pending"].exists && !self.app.staticTexts["bookmark-sync-pending"].exists }, seconds: 10)
         app.buttons["Close"].tap()
 
         tapLibraryAction("offline-mode")
         waitUntil({ self.app.buttons["return-online"].exists }, seconds: 10)
-        tapLibraryAction("Bookmarks"); app.buttons["bookmark-background-series"].tap()
+        app.buttons["bookmarks"].tap(); app.buttons["bookmark-background-series"].tap()
         waitUntil({ self.app.buttons["Bookmark"].isEnabled }, seconds: 10)
         app.buttons["Bookmark"].tap(); app.buttons["Remove bookmark"].tap()
-        waitUntil({ !self.app.staticTexts["Segnalibro a pagina 2"].exists }, seconds: 10)
+        waitUntil({ !self.app.staticTexts["Bookmark on page 2"].exists }, seconds: 10)
         XCTAssertEqual(server.bookmarkPage, 1)
         app.buttons["Close book"].tap(); app.buttons["Close"].tap()
         tapLibraryAction("offline-mode")
         waitUntil({ self.server.bookmarkPage == nil }, seconds: 15)
-        tapLibraryAction("Bookmarks")
+        app.buttons["bookmarks"].tap()
         XCTAssertTrue(app.staticTexts["No bookmarks"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["bookmark-background-series"].exists)
     }

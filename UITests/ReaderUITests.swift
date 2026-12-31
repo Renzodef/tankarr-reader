@@ -20,9 +20,20 @@ final class ReaderUITests: XCTestCase {
 
     private func openBook() {
         let book = app.staticTexts["Volume 1"].firstMatch
-        XCTAssertTrue(book.waitForExistence(timeout: 10))
+        scrollTo(book)
         book.tap()
         waitForLoadedPage()
+    }
+
+    /// Lists build their rows lazily. On a small iPhone a bookmark is enough to push the book below the
+    /// fold, where its row does not exist until the list scrolls.
+    private func scrollTo(_ element: XCUIElement) {
+        _ = element.waitForExistence(timeout: 3)
+        for _ in 0..<6 {
+            if element.exists && element.isHittable { return }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(element.waitForExistence(timeout: 5) && element.isHittable, "Not reachable by scrolling: \(element)")
     }
 
     private func waitForLoadedPage() {
@@ -87,7 +98,8 @@ final class ReaderUITests: XCTestCase {
         capture("01-library")
 
         app.staticTexts["Segnali dal faro"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Available to read"].waitForExistence(timeout: 10))
+        // A bookmark left by another test pushes this title below the fold on a small iPhone.
+        scrollTo(app.staticTexts["Available to read"])
         capture("02-books")
         openBook()
         setReadingOptions()
@@ -161,7 +173,30 @@ final class ReaderUITests: XCTestCase {
         let connection = app.buttons["connection-settings"]
         XCTAssertTrue(connection.waitForExistence(timeout: 5))
         connection.tap()
-        XCTAssertTrue(app.buttons["refresh-tankarr"].waitForExistence(timeout: 5))
+        scrollTo(app.buttons["refresh-tankarr"])
+    }
+
+    func testBookmarksOpenFromTheToolbarNextToDownloads() {
+        let bookmarks = app.buttons["bookmarks"]
+        let downloads = app.buttons["downloads"]
+        XCTAssertTrue(bookmarks.waitForExistence(timeout: 5), "Bookmarks have their own toolbar button")
+        XCTAssertTrue(bookmarks.isHittable)
+        XCTAssertTrue(downloads.isHittable)
+        XCTAssertTrue(app.buttons["library-actions"].isHittable, "The extra button must not push the menu out of the toolbar")
+        XCTAssertEqual(bookmarks.frame.midY, downloads.frame.midY, accuracy: 1)
+        capture("toolbar-bookmarks")
+        app.swipeUp()
+        for button in [app.buttons["library-refresh"], bookmarks, downloads, app.buttons["library-actions"]] {
+            XCTAssertTrue(button.isHittable, "Every action stays in the toolbar while the library scrolls")
+        }
+        capture("toolbar-scrolled")
+        bookmarks.tap()
+        XCTAssertTrue(app.navigationBars["Bookmarks"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        app.buttons["library-actions"].tap()
+        XCTAssertTrue(app.buttons["connection-settings"].waitForExistence(timeout: 5))
+        let menuItem = NSPredicate(format: "label == 'Bookmarks' AND identifier != 'bookmarks'")
+        XCTAssertEqual(app.buttons.matching(menuItem).count, 0, "The menu no longer repeats the toolbar button")
     }
 
     func testFindAuthorAndBrowseTheirSeries() {
@@ -309,6 +344,7 @@ final class ReaderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["download-range-from"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["download-range-through"].exists)
         app.buttons["confirm-download-range"].tap()
+        scrollTo(app.staticTexts["Volume 1"].firstMatch)
         XCTAssertTrue(app.buttons["remove-download-\(id)"].waitForExistence(timeout: 30))
         app.navigationBars.buttons.firstMatch.tap()
         tapLibraryAction("offline-mode")
@@ -320,7 +356,7 @@ final class ReaderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Followed series are unavailable offline"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Segnali dal faro"].exists, "Offline follow list is empty even for a downloaded series")
         tapLibraryAction("followed-series-filter")
-        tapLibraryAction("Bookmarks")
+        app.buttons["bookmarks"].tap()
         XCTAssertTrue(app.buttons["bookmark-demo-lighthouse"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["bookmark-demo-garden"].exists)
         capture("offline-library-bookmarks")
@@ -339,6 +375,7 @@ final class ReaderUITests: XCTestCase {
         app.staticTexts["Segnali dal faro"].firstMatch.tap()
         app.buttons["series-downloads"].tap()
         app.buttons["download-from-bookmark"].tap()
+        scrollTo(app.staticTexts["Volume 1"].firstMatch)
         XCTAssertTrue(app.buttons["remove-download-\(id)"].waitForExistence(timeout: 30))
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["downloads"].tap()
@@ -355,6 +392,10 @@ final class ReaderUITests: XCTestCase {
     }
 
     func testLibraryCoverFramesStayAlignedAcrossDifferentTitleLengths() {
+        // Two columns on iPhone: this order puts the two compared series in the same row.
+        app.terminate()
+        app.launchArguments += ["-librarySort", "titleDescending"]
+        app.launch()
         let first = app.descendants(matching: .any).matching(identifier: "cover-demo-lighthouse").firstMatch
         let second = app.descendants(matching: .any).matching(identifier: "cover-demo-garden").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10)); XCTAssertTrue(second.exists)
@@ -382,25 +423,25 @@ final class ReaderUITests: XCTestCase {
             bookmarkMenu.tap()
         }
         app.buttons["Save bookmark"].tap()
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Bookmark on page 1"].waitForExistence(timeout: 5))
         app.buttons["Next page"].tap()
         XCTAssertTrue(app.staticTexts["2 / 3"].waitForExistence(timeout: 5))
         expectation(for: enabled, evaluatedWith: bookmarkMenu)
         waitForExpectations(timeout: 10)
         bookmarkMenu.tap()
         app.buttons["Move bookmark to this page"].tap()
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Bookmark on page 2"].waitForExistence(timeout: 5))
         app.buttons["Next page"].tap()
         XCTAssertTrue(app.staticTexts["3 / 3"].waitForExistence(timeout: 5))
         expectation(for: enabled, evaluatedWith: bookmarkMenu)
         waitForExpectations(timeout: 10)
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 2"].exists, "Page turns only update local resume")
+        XCTAssertTrue(app.staticTexts["Bookmark on page 2"].exists, "Page turns only update local resume")
         app.buttons["Close book"].tap()
         openBook()
         XCTAssertTrue(app.staticTexts["3 / 3"].waitForExistence(timeout: 5))
         app.buttons["Close book"].tap()
         app.navigationBars.buttons.firstMatch.tap()
-        tapLibraryAction("Bookmarks")
+        app.buttons["bookmarks"].tap()
         let saved = app.buttons["bookmark-demo-lighthouse"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         saved.tap()
@@ -441,7 +482,7 @@ final class ReaderUITests: XCTestCase {
         app.buttons["Bookmark"].tap()
         let move = app.buttons["Move bookmark to this page"]
         if move.exists { move.tap() } else { app.buttons["Save bookmark"].tap() }
-        XCTAssertTrue(app.staticTexts["Segnalibro a pagina 3"].waitForExistence(timeout: 5), "Continuous bookmarks use the visible loaded page")
+        XCTAssertTrue(app.staticTexts["Bookmark on page 3"].waitForExistence(timeout: 5), "Continuous bookmarks use the visible loaded page")
         app.buttons["Bookmark"].tap()
         app.buttons["Remove bookmark"].tap()
 
