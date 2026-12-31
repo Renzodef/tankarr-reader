@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import Security
 import UIKit
 import Network
@@ -120,6 +121,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var offlineMode = false
     @Published private(set) var automaticOffline = false
     let downloads = DownloadManager()
+    /// Views of the offline library observe this model, not every step of a download. They only
+    /// need to know when a series gains its first finished book or loses its last one.
+    @Published private(set) var downloadedSeriesIDs: Set<String> = []
     var canBrowse: Bool { api != nil || isDemo || offlineMode || !library.isEmpty }
     var canUseBookmarks: Bool { isDemo || (offlineMode ? offlineBookmarkWritable : readingStateWritable) }
     var canViewBookmarks: Bool { offlineMode || canUseBookmarks || !pendingBookmarkSeries.isEmpty }
@@ -212,6 +216,8 @@ final class AppModel: ObservableObject {
             }
         }
         networkMonitor.start(queue: DispatchQueue(label: "reader-connectivity"))
+        downloads.$items.map { Set($0.filter(\.complete).map(\.series.id)) }
+            .removeDuplicates().assign(to: &$downloadedSeriesIDs)
     }
     private func networkChanged(available: Bool) async {
         let changed = networkAvailable != available
