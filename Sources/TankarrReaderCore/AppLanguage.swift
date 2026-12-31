@@ -73,6 +73,11 @@ public enum L10n {
     // never pass through this catalog: changing the UI does not translate a book.
     static let english: [String: String] = [
         "Cataloghi collegati": "Linked catalogues",
+        "Edizione in %@": "Edition in %@",
+        "Titolo in %@": "Title in %@",
+        "Editore": "Publisher",
+        "Stato": "Status",
+        "Apri la scheda dell’edizione": "Open the edition page",
         "Riprova i download": "Retry downloads",
         "Ricollegamento…": "Reconnecting…",
         "Attiva modalità offline": "Enable offline mode",
@@ -124,6 +129,7 @@ public enum L10n {
         "Nessuna serie in questa categoria": "No series in this category",
         "Scegli un’altra categoria o mostra tutte le serie.": "Pick another category or show every series.",
         "Pubblicazione": "Publication",
+        "Annunciata": "Announced",
         "Conclusa": "Completed",
         "Interrotta": "Cancelled",
         "Sconosciuto": "Unknown",

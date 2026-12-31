@@ -157,6 +157,8 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
     /// Other titles of the series (romanized, original, other markets), used only by search.
     /// Older servers omit them.
     public var aliases: [String]? = nil
+    /// The edition of the reader's own country. Servers omit it when the setting is off or nothing is known.
+    public var localEdition: LocalEdition? = nil
     /// Kind of work (manga, manhwa, manhua, comic, novel), see `SeriesCategory`. Older servers omit it.
     public var category: String? = nil
     public var addedAtMicros: Int64?
@@ -201,6 +203,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty || title.localizedStandardContains(query)
             || (aliases ?? []).contains { $0.localizedStandardContains(query) }
+            || localEdition?.title.localizedStandardContains(query) == true
             || authorNames.contains { $0.localizedStandardContains(query) }
     }
 
@@ -217,7 +220,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
                 sortYear: Int? = nil, sortAuthor: String? = nil, lastUpdateMicros: Int64? = nil,
                 lastUpdateEstimated: Bool? = nil, awaitingCompletion: Bool? = nil,
                 missingCount: Int? = nil, missingUnit: String? = nil,
-                missingIndexingVolumes: [String]? = nil) {
+                missingIndexingVolumes: [String]? = nil, localEdition: LocalEdition? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -238,6 +241,7 @@ public struct LibrarySeries: Codable, Identifiable, Hashable, Sendable {
         self.missingCount = missingCount
         self.missingUnit = missingUnit
         self.missingIndexingVolumes = missingIndexingVolumes
+        self.localEdition = localEdition
     }
 }
 

@@ -619,7 +619,16 @@ struct SeriesView: View {
     private var bookmark: ReaderBookmark? { model.bookmarks.first { $0.seriesId == series.id } }
     var body: some View {
         List {
+            // The navigation bar cuts a long title: here it is always whole.
+            Section {
+                Text(series.title).font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("series-full-title")
+            }
             infoSection
+            localEditionSection
             let authors = series.authorNames
             if !authors.isEmpty {
                 Section(L10n.text("Autori")) {
@@ -872,6 +881,29 @@ struct SeriesView: View {
                 }
                 if overview.startedCount > 0 {
                     LabeledContent(L10n.text("Iniziati"), value: L10n.format("%d di %d libri", overview.startedCount, books.count))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var localEditionSection: some View {
+        if let edition = series.localEdition {
+            Section(edition.heading) {
+                Text(edition.title).font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("series-local-title")
+                if let publisher = edition.publisher, !publisher.isEmpty {
+                    LabeledContent(L10n.text("Editore"), value: publisher)
+                }
+                if let volumes = edition.volumes, volumes > 0 {
+                    LabeledContent(L10n.text("Volumi"), value: "\(volumes)")
+                }
+                if let status = edition.statusLabel {
+                    LabeledContent(L10n.text("Stato"), value: status)
+                }
+                if let link = edition.link {
+                    Link(L10n.text("Apri la scheda dell’edizione"), destination: link)
                 }
             }
         }
