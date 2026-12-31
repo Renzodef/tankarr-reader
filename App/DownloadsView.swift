@@ -145,7 +145,7 @@ struct DownloadsView: View {
                         HStack {
                             Button { selected = item.listing } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(item.listing.label).font(.headline).foregroundStyle(.primary)
+                                    Text(item.listing.label).font(.headline).foregroundStyle(.primary).singleLine()
                                     DownloadBookProgress(bookID: item.id)
                                 }
                             }.buttonStyle(.plain).disabled(!item.complete)

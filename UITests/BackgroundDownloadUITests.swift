@@ -21,10 +21,15 @@ private final class BackgroundReaderServer: @unchecked Sendable {
     private(set) var port: UInt16 = 0
     private let png: Data
     private let extraSeries: Int
+    private let bookLabels: [String]
+    private let bookLanguage: String
     var delay: Double = 5
 
-    init(extraSeries: Int = 0, pages: Int = 8, chapters: Int = 0) throws {
+    init(extraSeries: Int = 0, pages: Int = 8, chapters: Int = 0, bookLabels: [String] = ["Capitolo 1", "Capitolo 2"],
+         bookLanguage: String = "it") throws {
         self.extraSeries = extraSeries
+        self.bookLabels = bookLabels
+        self.bookLanguage = bookLanguage
         self.pages = pages
         self.chapters = chapters
         png = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 360)).pngData { context in
@@ -135,8 +140,10 @@ private final class BackgroundReaderServer: @unchecked Sendable {
             }
             value = ["items": [series] + additional]
         case "/v1/series/background-series":
-            value = ["books": (1...2).map { n in ["id": "bg-book-\(n)", "label": "Capitolo \(n)", "title": "Fixture \(n)",
-                "volume": "", "chapter": String(n), "unit": "chapter", "language": "it"] }]
+            value = ["books": bookLabels.enumerated().map { index, label in
+                ["id": "bg-book-\(index + 1)", "label": label, "title": "Fixture \(index + 1)",
+                 "volume": "", "chapter": String(index + 1), "unit": "chapter", "language": bookLanguage,
+                 "library_added_at_micros": 1_798_711_740_000_000, "library_added_estimated": index == 1] as [String: Any] }]
         case "/v1/books/bg-book-1", "/v1/books/bg-book-2":
             let first = path.hasSuffix("-1")
             value = ["id": path.components(separatedBy: "/").last!, "series_id": "background-series",
@@ -491,6 +498,38 @@ final class StartupCoverUITests: XCTestCase {
             server.requests.contains { $0.0 == "/v1/series/cover-fixture-79/cover" }
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [lastCover], timeout: 30), .completed)
+    }
+}
+
+final class SeriesRowUITests: XCTestCase {
+    func testLongBookLabelsAndDatesStayOnOneLine() throws {
+        continueAfterFailure = false
+        let labels = ["Volume 1", "Volume 33 · No chapters", "Volume 34 · No chapters", "Volume 100 · No chapters"]
+        let server = try BackgroundReaderServer(bookLabels: labels, bookLanguage: "en")
+        defer { server.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["--background-download-test", server.address, "-AppleLanguages", "(it)", "-AppleLocale", "it_IT",
+                               "-app.language.v2", "english"]
+        app.launch()
+        defer { app.terminate() }
+        let series = app.staticTexts["Background download fixture"].firstMatch
+        XCTAssertTrue(series.waitForExistence(timeout: 15))
+        series.tap()
+        let oneLine = app.staticTexts["Volume 1"]
+        for _ in 0..<4 where !(oneLine.exists && app.staticTexts[labels[3]].exists) { app.swipeUp() }
+        XCTAssertTrue(oneLine.waitForExistence(timeout: 5))
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "righe-volumi"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        continueAfterFailure = true
+        for label in labels.dropFirst() {
+            XCTAssertLessThan(app.staticTexts[label].frame.height, oneLine.frame.height * 1.5, "\(label) wraps")
+        }
+        let dates = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Added '")).allElementsBoundByIndex.map(\.frame.height)
+        XCTAssertEqual(dates.count, labels.count)
+        XCTAssertLessThan(dates.max() ?? 0, (dates.min() ?? 0) * 1.5, "An added date wraps")
     }
 }
 

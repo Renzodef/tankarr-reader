@@ -342,6 +342,21 @@ private struct LibrarySearch: ViewModifier {
     }
 }
 
+/// One line that shrinks a little before it truncates, so the rows of a list keep the same height.
+/// Accessibility text sizes keep wrapping: cutting the text there would hide it.
+private struct SingleLine: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        let wraps = dynamicTypeSize.isAccessibilitySize
+        content.lineLimit(wraps ? nil : 1).minimumScaleFactor(wraps ? 1 : 0.7)
+    }
+}
+
+extension View {
+    func singleLine() -> some View { modifier(SingleLine()) }
+}
+
 private struct LibraryDate: View {
     let micros: Int64?
     var estimated: Bool? = nil
@@ -358,7 +373,7 @@ private struct LibraryDate: View {
     }
 
     var body: some View {
-        Text(label).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+        Text(label).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.leading).singleLine()
     }
 }
 
@@ -708,11 +723,12 @@ struct SeriesView: View {
                                 HStack(spacing: 12) {
                                     Image(systemName: model.position(book.id) > 0 ? "book.pages" : "book.closed").foregroundStyle(.orange)
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(book.label).foregroundStyle(.primary)
+                                        Text(book.label).foregroundStyle(.primary).singleLine()
                                         LibraryDate(micros: book.libraryAddedAtMicros, estimated: book.libraryAddedEstimated)
                                         if let subtitle = book.listSubtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                                     }
-                                    Spacer()
+                                    // Not a Spacer: its minimum length and extra spacing took the width the label needs.
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     Text(book.language.uppercased()).font(.caption2).foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                                 }
