@@ -124,6 +124,11 @@ struct LibraryView: View {
                             Label(L10n.text("Aggiorna Tankarr"), systemImage: "arrow.clockwise")
                         }.accessibilityIdentifier("library-refresh")
                     }
+                    if model.canViewBookmarks {
+                        Button { showBookmarks = true } label: {
+                            Label(L10n.text("Segnalibri"), systemImage: "bookmark")
+                        }.accessibilityIdentifier("bookmarks")
+                    }
                     Button { showDownloads = true } label: {
                         Label(L10n.text("Download"), systemImage: "arrow.down.circle")
                     }.accessibilityIdentifier("downloads")
@@ -255,11 +260,6 @@ struct LibraryView: View {
                     Label(L10n.text(model.offlineMode ? "Torna online" : "Modalità offline"),
                           systemImage: model.offlineMode ? "wifi" : "wifi.slash")
                 }.disabled(model.busy).accessibilityIdentifier("offline-mode")
-            }
-            if model.canViewBookmarks {
-                Button { showBookmarks = true } label: {
-                    Label(L10n.text("Segnalibri"), systemImage: "bookmark")
-                }
             }
             Button { model.showConnection = true } label: {
                 Label(L10n.text("Connessione"), systemImage: "network")
