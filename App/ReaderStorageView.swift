@@ -41,7 +41,7 @@ struct ReaderStorageView: View {
                 if let progress = model.storageRefreshProgress {
                     ProgressView(value: Double(progress), total: Double(max(1, model.library.count)))
                     Text(L10n.format("%d di %d copertine controllate", progress, model.library.count))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.secondary).singleLine()
                     Button(L10n.text("Interrompi")) { refreshID = nil }
                 }
                 if let notice = model.storageNotice { Text(notice).foregroundStyle(.secondary) }

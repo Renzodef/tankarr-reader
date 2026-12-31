@@ -32,7 +32,7 @@ struct PrivacyView: View {
             Section(L10n.text("Informazioni e assistenza")) {
                 Link(L10n.text("Informativa privacy sul web"), destination: ReaderLinks.privacy)
                 Link(L10n.text("Assistenza Tankarr Reader"), destination: ReaderLinks.support)
-                Text("Tankarr Reader 1.0 · Vitoronzo De Francesco").font(.footnote).foregroundStyle(.secondary)
+                Text("Tankarr Reader 1.0 · Vitoronzo De Francesco").font(.footnote).foregroundStyle(.secondary).singleLine()
             }
         }.navigationTitle(L10n.text("Privacy e assistenza")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(L10n.text("Cancellare posizioni locali, preferenze di lettura e segnalibri della demo?"), isPresented: $confirmClear, titleVisibility: .visible) {

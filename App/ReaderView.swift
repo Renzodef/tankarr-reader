@@ -82,8 +82,8 @@ private struct ReaderChapterView: View {
             // A principal toolbar title can disappear in narrow iPad windows
             // when the system window controls and reader actions need the row.
             VStack(spacing: 2) {
-                Text(book?.seriesTitle ?? "Tankarr").font(.caption).lineLimit(1)
-                Text(book?.title ?? L10n.text("Caricamento…")).font(.caption2).lineLimit(2)
+                Text(book?.seriesTitle ?? "Tankarr").font(.caption).singleLine()
+                Text(book?.title ?? L10n.text("Caricamento…")).font(.caption2).singleLine()
                     .accessibilityIdentifier("reader-book-title")
             }.frame(maxWidth: .infinity).padding(.horizontal).padding(.vertical, 6)
                 .background(.ultraThinMaterial)
@@ -126,12 +126,12 @@ private struct ReaderChapterView: View {
                     }
                     if model.bookmarkBusy { ProgressView(L10n.text("Salvo il segnalibro…")).font(.caption) }
                     else if let bookmark = model.bookmark(for: book) {
-                        Text(L10n.format("Segnalibro a pagina %d", bookmark.pageIndex + 1)).font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.format("Segnalibro a pagina %d", bookmark.pageIndex + 1)).font(.caption).foregroundStyle(.secondary).singleLine()
                     }
                     if let series = book.seriesId, model.pendingBookmarkSeries.contains(series) {
                         Label(L10n.text("Modifica salvata sul dispositivo, in attesa di sincronizzazione"),
                               systemImage: "arrow.triangle.2.circlepath")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary).singleLine()
                             .accessibilityIdentifier("bookmark-sync-pending")
                     }
                     if !book.sections.isEmpty {

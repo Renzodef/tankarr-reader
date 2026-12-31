@@ -43,7 +43,7 @@ struct DownloadBookProgress: View {
             if let item = downloads.item(bookID) {
                 if item.complete {
                     Label(L10n.text("Disponibile offline"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.green).singleLine()
                         .accessibilityIdentifier("download-state-\(bookID)")
                 } else {
                     ProgressView(value: Double(item.downloadedPages), total: Double(item.book.pageCount))
@@ -56,11 +56,11 @@ struct DownloadBookProgress: View {
                         Spacer(minLength: 8)
                         Text(Double(item.downloadedPages) / Double(max(1, item.book.pageCount)), format: .percent.precision(.fractionLength(0)))
                             .monospacedDigit()
-                    }.foregroundStyle(.secondary)
+                    }.foregroundStyle(.secondary).singleLine()
                     state
                 }
                 Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary).singleLine()
             } else if downloads.queuePosition(bookID) != nil {
                 state
             }
@@ -72,11 +72,11 @@ struct DownloadBookProgress: View {
     }
     @ViewBuilder private var state: some View {
         if !downloads.isQueued(bookID) {
-            Text(L10n.text("In pausa · Riprendi per completare"))
+            Text(L10n.text("In pausa · Riprendi per completare")).singleLine()
                 .accessibilityIdentifier("download-state-\(bookID)")
         } else if let position = downloads.queuePosition(bookID) {
             Label(L10n.format("In coda · posizione %d", position), systemImage: "arrow.down.circle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).singleLine()
                 .accessibilityIdentifier("download-state-\(bookID)")
         }
     }

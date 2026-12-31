@@ -140,10 +140,10 @@ struct LibraryView: View {
                         }.font(.caption).disabled(model.busy).accessibilityIdentifier("return-online")
                     } else {
                         Image(systemName: "lock.shield")
-                        Text(L10n.text("Libreria in sola lettura")).font(.caption)
+                        Text(L10n.text("Libreria in sola lettura")).font(.caption).singleLine()
                     }
                     Spacer()
-                    Text(model.endpointLabel).font(.caption2).lineLimit(1)
+                    Text(model.endpointLabel).font(.caption2).singleLine()
                 }.foregroundStyle(.secondary).padding(.horizontal).padding(.vertical, 8).background(.bar)
             }
         }
@@ -349,7 +349,7 @@ private struct SingleLine: ViewModifier {
 
     func body(content: Content) -> some View {
         let wraps = dynamicTypeSize.isAccessibilitySize
-        content.lineLimit(wraps ? nil : 1).minimumScaleFactor(wraps ? 1 : 0.7)
+        content.lineLimit(wraps ? nil : 1).minimumScaleFactor(wraps ? 1 : 0.6)
     }
 }
 
@@ -387,7 +387,7 @@ private struct CoverBadge: View {
             Image(systemName: systemImage)
             Text(text)
         }
-        .font(.caption2.weight(.semibold)).foregroundStyle(color).lineLimit(1)
+        .font(.caption2.weight(.semibold)).foregroundStyle(color).singleLine()
         .padding(.horizontal, 7).padding(.vertical, 3)
         .background(.ultraThinMaterial, in: Capsule())
         .accessibilityElement(children: .combine)
@@ -424,7 +424,7 @@ private struct LibrarySeriesGrid: View {
                         CoverView(series: entry)
                             .overlay(alignment: .topLeading) {
                                 if entry.seriesCategory != .unknown {
-                                    Text(entry.seriesCategory.title).font(.caption2.weight(.semibold))
+                                    Text(entry.seriesCategory.title).font(.caption2.weight(.semibold)).singleLine()
                                         .padding(.horizontal, 7).padding(.vertical, 3)
                                         .background(.ultraThinMaterial, in: Capsule()).padding(6)
                                         .accessibilityIdentifier("category-\(entry.id)")
@@ -455,13 +455,13 @@ private struct LibrarySeriesGrid: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "hourglass")
                                 Text(L10n.text("In attesa del finale"))
-                            }.font(.caption).foregroundStyle(.secondary)
+                            }.font(.caption).foregroundStyle(.secondary).singleLine()
                                 .accessibilityElement(children: .combine)
                                 .accessibilityIdentifier("awaiting-\(entry.id)")
                         } else {
                             Text(L10n.format(model.offlineMode ? "%d file scaricati" : "%d file disponibili",
                                 model.offlineMode ? downloads.completedCounts[entry.id, default: 0] : entry.booksCount))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary).singleLine()
                         }
                     }.frame(maxWidth: .infinity, alignment: .topLeading)
                 }.buttonStyle(.plain)
@@ -535,11 +535,11 @@ struct BookmarksView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(bookmark.seriesTitle).font(.headline).foregroundStyle(.primary)
-                            Text(L10n.format("%@ · Pagina %d", bookmark.label, bookmark.pageIndex + 1)).font(.subheadline).foregroundStyle(.secondary)
-                            if available { Label(L10n.text("Riprendi lettura"), systemImage: "book.pages").font(.caption) }
+                            Text(L10n.format("%@ · Pagina %d", bookmark.label, bookmark.pageIndex + 1)).font(.subheadline).foregroundStyle(.secondary).singleLine()
+                            if available { Label(L10n.text("Riprendi lettura"), systemImage: "book.pages").font(.caption).singleLine() }
                             else {
-                                Text(L10n.text("Il capitolo del segnalibro non è scaricato. Apri la serie per leggere le copie disponibili."))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(L10n.text("Non scaricato · Apri la serie"))
+                                    .font(.caption).foregroundStyle(.secondary).singleLine()
                             }
                         }.padding(.vertical, 4)
                     }.accessibilityIdentifier("bookmark-\(bookmark.seriesId)")
@@ -643,16 +643,16 @@ struct SeriesView: View {
                         .accessibilityIdentifier("series-follow")
                         .accessibilityValue(L10n.text(model.followedSeries.contains(series.id) ? "Attiva" : "Disattiva"))
                     Text(L10n.text("Ricevi un avviso quando un nuovo capitolo è disponibile nella tua libreria."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary).singleLine()
                     if !model.isDemo, model.followedSeries.contains(series.id) {
                         if !model.pushNotificationsAvailable {
                             Text(L10n.text("Le notifiche push non sono ancora configurate su questo server."))
-                                .font(.caption).foregroundStyle(.orange)
+                                .font(.caption).foregroundStyle(.orange).singleLine()
                         } else {
                             if push.registered {
                                 Label(L10n.text(push.quiet ? "Notifiche silenziose su questo dispositivo" : "Notifiche attive su questo dispositivo"),
                                       systemImage: push.quiet ? "bell.slash" : "bell.fill")
-                                    .font(.caption)
+                                    .font(.caption).singleLine()
                             }
                             if push.permission == .denied || (push.registered && push.quiet) {
                                 Button(L10n.text("Apri impostazioni notifiche")) {
@@ -683,7 +683,7 @@ struct SeriesView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Label(L10n.text("Riprendi dal segnalibro"), systemImage: "bookmark.fill").font(.headline)
                             Text(L10n.format("%@ · Pagina %d", bookmark.label, bookmark.pageIndex + 1))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary).singleLine()
                         }.padding(.vertical, 4)
                     }.accessibilityIdentifier("series-resume-bookmark")
                 }
@@ -725,7 +725,7 @@ struct SeriesView: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(book.label).foregroundStyle(.primary).singleLine()
                                         LibraryDate(micros: book.libraryAddedAtMicros, estimated: book.libraryAddedEstimated)
-                                        if let subtitle = book.listSubtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                                        if let subtitle = book.listSubtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).singleLine() }
                                     }
                                     // Not a Spacer: its minimum length and extra spacing took the width the label needs.
                                     .frame(maxWidth: .infinity, alignment: .leading)

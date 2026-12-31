@@ -204,7 +204,7 @@ public enum L10n {
         "Modifiche salvate sul dispositivo. Sincronizzazione non riuscita: %@": "Changes saved on this device. Sync failed: %@",
         "Impossibile salvare il segnalibro sul dispositivo. %@": "Unable to save the bookmark on this device. %@",
         "Le modifiche ai segnalibri non ancora sincronizzate saranno eliminate dal dispositivo. I segnalibri sul server restano invariati.": "Unsynced bookmark changes will be removed from this device. Server bookmarks remain unchanged.",
-        "Il capitolo del segnalibro non è scaricato. Apri la serie per leggere le copie disponibili.": "The bookmarked chapter is not downloaded. Open the series to read the available copies.",
+        "Non scaricato · Apri la serie": "Not downloaded · Open the series",
         "Impossibile salvare i segnalibri per l’uso offline. %@": "Unable to save bookmarks for offline use. %@",
         "Impossibile leggere i segnalibri offline. %@": "Unable to read offline bookmarks. %@",
         "Torna alla serie": "Back to series",
