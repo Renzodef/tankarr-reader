@@ -41,6 +41,23 @@ final class LocalEditionTests: XCTestCase {
         XCTAssertNil(LocalEdition(language: "it", title: "L’opera").statusLabel)
     }
 
+    func testKnownCardIsNamedAndOtherLinksAreNot() {
+        L10n.language = .italian
+        let known = LocalEdition(language: "it", title: "L’opera", url: "https://www.animeclick.it/manga/1/opera")
+        XCTAssertEqual(known.linkLabel, "AnimeClick")
+        XCTAssertEqual(LocalEdition(language: "it", title: "L’opera", url: "https://example.com/a").linkLabel, "Apri la scheda dell’edizione")
+        XCTAssertEqual(LocalEdition(language: "it", title: "L’opera", url: "https://animeclick.it.example.com/a").linkLabel, "Apri la scheda dell’edizione")
+    }
+
+    func testSeveralPublishersAreAnnouncedAsSuch() {
+        L10n.language = .italian
+        let several = LocalEdition(language: "it", title: "L’opera", publisher: "Primo, Secondo")
+        XCTAssertEqual(several.publisherHeading, "Editori")
+        XCTAssertEqual(LocalEdition(language: "it", title: "L’opera", publisher: "Primo").publisherHeading, "Editore")
+        L10n.language = .english
+        XCTAssertEqual(several.publisherHeading, "Publishers")
+    }
+
     func testOlderServersAndUnsafeLinks() throws {
         XCTAssertNil(try decode("").localEdition)
         XCTAssertNil(LocalEdition(language: "it", title: "L’opera", url: "javascript:alert(1)").link)

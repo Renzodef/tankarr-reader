@@ -640,9 +640,6 @@ final class AppModel: ObservableObject {
             return UIImage(cgImage: thumbnail)
         }.value
     }
-    func position(_ book: String) -> Int {
-        progress.position(book: book, instance: progressInstance)
-    }
     func savePosition(_ page: Int, book: String) {
         progress.save(page, book: book, instance: progressInstance)
     }

@@ -8,10 +8,8 @@ public struct SeriesOverview: Equatable, Sendable {
     public let volumeRange: ClosedRange<Int>?
     /// Whole volume numbers between the lowest and the highest that the library lacks.
     public let missingVolumes: [Int]
-    public let startedCount: Int
 
-    /// `started` tells whether a book has a saved reading position.
-    public init(books: [LibraryBook], started: (String) -> Bool = { _ in false }) {
+    public init(books: [LibraryBook]) {
         var volumes = Set<Int>()
         var volumeBooks = 0
         var chapterBooks = 0
@@ -32,7 +30,6 @@ public struct SeriesOverview: Equatable, Sendable {
             volumeRange = nil
             missingVolumes = []
         }
-        startedCount = books.filter { started($0.id) }.count
     }
 
     /// Missing numbers grouped in runs, e.g. [7, 8, 9, 12] → "7–9, 12".

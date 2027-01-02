@@ -730,7 +730,7 @@ struct SeriesView: View {
                         HStack(spacing: 12) {
                             Button { selected = Opening(id: book.id) } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: model.position(book.id) > 0 ? "book.pages" : "book.closed").foregroundStyle(.orange)
+                                    Image(systemName: "book.closed").foregroundStyle(.orange)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(book.label).foregroundStyle(.primary).singleLine()
                                         LibraryDate(micros: book.libraryAddedAtMicros, estimated: book.libraryAddedEstimated)
@@ -830,7 +830,7 @@ struct SeriesView: View {
     private var infoSection: some View {
         let status = series.publicationStatus
         let language = LibraryLanguage.code(of: series)
-        let overview = SeriesOverview(books: books) { model.position($0) > 0 }
+        let overview = SeriesOverview(books: books)
         return Section(L10n.text("Informazioni")) {
             LabeledContent(L10n.text("Pubblicazione")) {
                 // An HStack, not a Label: a Label as LabeledContent value makes the row grow to a huge height.
@@ -879,9 +879,6 @@ struct SeriesView: View {
                         Text(SeriesOverview.compactRanges(overview.missingVolumes)).foregroundStyle(.orange)
                     }.accessibilityIdentifier("series-missing-volumes")
                 }
-                if overview.startedCount > 0 {
-                    LabeledContent(L10n.text("Iniziati"), value: L10n.format("%d di %d libri", overview.startedCount, books.count))
-                }
             }
         }
     }
@@ -894,7 +891,7 @@ struct SeriesView: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("series-local-title")
                 if let publisher = edition.publisher, !publisher.isEmpty {
-                    LabeledContent(L10n.text("Editore"), value: publisher)
+                    LabeledContent(edition.publisherHeading, value: publisher)
                 }
                 if let volumes = edition.volumes, volumes > 0 {
                     LabeledContent(L10n.text("Volumi"), value: "\(volumes)")
@@ -903,7 +900,8 @@ struct SeriesView: View {
                     LabeledContent(L10n.text("Stato"), value: status)
                 }
                 if let link = edition.link {
-                    Link(L10n.text("Apri la scheda dell’edizione"), destination: link)
+                    catalogueRow(edition.linkLabel, source: edition.isKnownCard ? "animeclick" : "", url: link)
+                        .accessibilityIdentifier("series-local-card")
                 }
             }
         }
@@ -916,29 +914,32 @@ struct SeriesView: View {
                 Section(L10n.text("Cataloghi collegati")) {
                     ForEach(links) { link in
                         if let url = link.destination {
-                            let (symbol, color) = catalogueIcon(link.source)
-                            Link(destination: url) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: symbol)
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(color)
-                                        .frame(width: 34, height: 34)
-                                        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
-                                        .accessibilityHidden(true)
-                                    Text(link.label).foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: "arrow.up.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
-                                }
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
+                            catalogueRow(link.label, source: link.source, url: url)
                         }
                     }
                 }
             }
+        }
+    }
+    private func catalogueRow(_ label: String, source: String, url: URL) -> some View {
+        let (symbol, color) = catalogueIcon(source)
+        return Link(destination: url) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(color)
+                    .frame(width: 34, height: 34)
+                    .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityHidden(true)
+                Text(label).foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
     }
     private func catalogueIcon(_ source: String) -> (String, Color) {
@@ -950,6 +951,7 @@ struct SeriesView: View {
         case "kitsu": ("flame.fill", .pink)
         case "animeplanet": ("globe.europe.africa.fill", .purple)
         case "anime_news_network": ("newspaper.fill", .teal)
+        case "animeclick": ("character.book.closed.fill", .red)
         default: ("book.fill", .accentColor)
         }
     }

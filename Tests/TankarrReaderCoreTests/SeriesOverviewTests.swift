@@ -9,12 +9,11 @@ final class SeriesOverviewTests: XCTestCase {
     func testCountsVolumesChaptersAndMissingVolumeNumbers() {
         let books = [book("v1", volume: "1"), book("v2", volume: "2"), book("v6", volume: "6"),
                      book("v13", volume: "13"), book("c140", volume: "", chapter: "140"), book("v2b", volume: "2")]
-        let overview = SeriesOverview(books: books) { $0 == "v2" || $0 == "c140" }
+        let overview = SeriesOverview(books: books)
         XCTAssertEqual(overview.volumeCount, 5)
         XCTAssertEqual(overview.chapterCount, 1)
         XCTAssertEqual(overview.volumeRange, 1...13)
         XCTAssertEqual(overview.missingVolumes, [3, 4, 5, 7, 8, 9, 10, 11, 12])
-        XCTAssertEqual(overview.startedCount, 2)
         XCTAssertEqual(SeriesOverview.compactRanges(overview.missingVolumes), "3–5, 7–12")
     }
 

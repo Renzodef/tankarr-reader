@@ -40,6 +40,14 @@ public struct LocalEdition: Codable, Hashable, Sendable {
         status?.lowercased() == "announced" ? L10n.text("Annunciata") : publicationStatus?.seriesLabel
     }
 
+    /// The server sends several publishers in one text, separated by commas.
+    public var publisherHeading: String { L10n.text(publisher?.contains(", ") == true ? "Editori" : "Editore") }
+
+    /// The name of a known catalogue, as in the linked catalogues; otherwise what the link does.
+    public var linkLabel: String { isKnownCard ? "AnimeClick" : L10n.text("Apri la scheda dell’edizione") }
+
+    public var isKnownCard: Bool { ["animeclick.it", "www.animeclick.it"].contains(link?.host?.lowercased() ?? "") }
+
     /// Only web addresses are opened.
     public var link: URL? {
         guard let url = url.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
